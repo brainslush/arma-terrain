@@ -4,3 +4,6 @@
 mise.local.toml
 /.worktrees/
 /.superpowers/
+
+# Designs and plans: working notes, kept local (AGENTS.md, "The gate and workflow").
+/docs/superpowers/

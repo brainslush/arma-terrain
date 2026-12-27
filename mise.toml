@@ -3,7 +3,7 @@
 min_version = "2026.9.2"
 
 [tools]
-rust = { version = "1.100.0", mr_boxington = true, targets = "wasm32-unknown-unknown", components = "rustfmt,clippy", profile = "minimal" }
+rust = { version = "1.100.0", mr_boxington = true, components = "rustfmt,clippy", profile = "minimal" }
 mr-boxington = "1.30.0"
 hk = "2.12.0"
 pkl = "0.33.0"
@@ -13,8 +13,33 @@ cargo-deny = "0.20.2"
 "github:bnjbvr/cargo-machete" = "0.9.2"
 "github:gitleaks/gitleaks" = "8.30.1"
 
-# The Rust check tasks (check:fmt, check:clippy, check:clippy-wasm, check:test, check:deny,
-# check:machete, check:arch) and test:changed come with the first crate.
+[tasks."check:fmt"]
+description = "Check formatting"
+run = "cargo fmt --all --check"
+
+[tasks."check:clippy"]
+description = "Lint with clippy, warnings are errors"
+run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+[tasks."check:test"]
+description = "Run the tests with nextest"
+run = "cargo nextest run --workspace --locked --no-tests=pass --profile ci"
+
+[tasks."check:deny"]
+description = "Check dependencies for licences, advisories, bans and sources"
+run = "cargo deny check"
+
+[tasks."check:machete"]
+description = "Check for unused dependencies"
+run = "cargo machete"
+
+[tasks."check:arch"]
+description = "Check the architecture dependency rules"
+run = "cargo run -q --locked -p xtask -- arch-check"
+
+[tasks."test:changed"]
+description = "Test the crates changed since main and the crates depending on them"
+run = "cargo nextest run --locked --no-tests=pass $(cargo run -q --locked -p xtask -- test-changed)"
 
 [tasks."check:typos"]
 description = "Check spelling"
