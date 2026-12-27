@@ -5,7 +5,7 @@ use proptest::prelude::*;
 use tempfile::tempdir;
 
 use crate::common::model::{lod, material, model, NO_BOUNDS};
-use crate::common::pbo::put;
+use arma_terrain_testkit::pbo::put;
 
 #[test]
 fn a_mesh_with_a_point_number_too_high_is_refused() {

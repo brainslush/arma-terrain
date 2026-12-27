@@ -42,15 +42,17 @@ And per part:
 | `file` | the file's name, always `<name>.<hash>.<extension>` |
 | `bytes`, `sha256` | the file's size and digest |
 | `tool` | what made it, with its version |
-| `sources` | the game files it was made from: the PBO's file name in lower case, without a folder, and its checksum (made like the terrain version). The sources of the parts it was made from are included. |
+| `sources` | the game files it was made from: the PBO's file name in lower case, without a folder, and its checksum (made like the terrain version). For facts from the config, only the PBOs that give the values used. The sources of the parts it was made from are included. |
 | `made_from` | the parts it was made from: `name`, `version`, `sha256` |
+| `gaps` | the game files it needs that could not be used, sorted by `path`, each with `why`: `missing` (no PBO holds it) or `unreadable`. Not there when there are none. The part is usable all the same, but the map has holes there. |
+| `inputs` | all the tool looked up to make the part. `sha256` is the digest of it, `form` the number of the way it was written down: digests of two forms say nothing about each other. `with` names the PBOs that had a say without being a source, such as a mod that hides a class; only that they are there matters. Not there when the tool says nothing. |
 
 A reader first looks at `format` and stops at a number it does not know. It ignores fields it does not know. A writer keeps such fields, in the index and in the entries of a part; a new field inside `made_from` needs a new pack format.
 
 ## Rules
 
 1. **Reading.** A part is usable when the index lists it in the wanted version, its file has the listed size, and no part it was made from is listed with another digest, all the way down. A part it was made from that is not listed is no obstacle.
-2. **Extending.** A tool that has the game's files also compares the sources: a part is usable only when each source is installed with the same checksum. What is not usable is built again. A folder of another terrain version than the installed one is never extended.
+2. **Extending.** A tool that has the game's files also compares the sources: a part is usable only when each source is installed with the same checksum. What is not usable is built again. A tool that can look into the PBOs also builds a part again when what it finds there now no longer gives the same `inputs`: a file comes from another PBO, a `missing` file is there, the config says something else. When the `form` is not its own, it compares the names of the sources and the `missing` files instead. It does not replace a part when a source or a PBO in `with` is gone, or when a file is missing or damaged now that is no gap of the part, but tells its user. A folder of another terrain version than the installed one is never extended.
 3. A tool never changes or removes a part it does not know, nor its entry.
 4. A part is written to `.<name>.tmp`, then renamed; after that the index is replaced the same way. A crash leaves the old index valid.
 5. The next writer deletes the files of parts that the index no longer names, a day after they left it, and `.tmp` files. Files of `x.` parts are deleted only by the tool they belong to.
@@ -87,7 +89,7 @@ One row is one height sample. The grid's first sample is the south-west corner o
 
 Version: 1
 
-One row is one model used on the terrain. A model's number is its row, counted from 0.
+One row is one model used on the terrain. A model's number is its row, counted from 0. A model that is missing or cannot be read has its row too, with the class `other`, an empty `map` and size 0; it is listed in the part's `gaps`, and the box of its objects is their origin.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -156,7 +158,7 @@ One row is one placed building. Made from `objects`.
 | `object` | uint32 | number of the object |
 | `height_m` | float32 | height in metres |
 | `kind` | text | `residential`, `commercial`, `military`, `industrial`, `infrastructure`, `transport`, `religious`, `ruin` or `clutter` |
-| `floors` | uint32 | number of floors |
+| `floors` | uint32 | number of floors, 0 when it is not known |
 | `enterable` | bool | soldiers can go inside |
 | `geometry` | bytes | its footprint, an area, as WKB |
 | `bbox` | struct of xmin float32, ymin float32, xmax float32, ymax float32 | the box of the shape |
@@ -170,7 +172,7 @@ One row is one road.
 | Column | Type | Meaning |
 |---|---|---|
 | `class` | text | `main` (paved), `track` (unpaved) or `path` (on foot) |
-| `width_m` | float32 | width in metres |
+| `width_m` | float32 | width in metres, 0 when it is not known |
 | `geometry` | bytes | its centre line, or the paved area, as WKB |
 | `bbox` | struct of xmin float32, ymin float32, xmax float32, ymax float32 | the box of the shape |
 
@@ -194,7 +196,7 @@ One row is one pond or river. The sea is where the heights are below 0.
 
 | Column | Type | Meaning |
 |---|---|---|
-| `kind` | text | `pond` or `river` |
+| `kind` | text | `pond`, `river` or `unknown`: the game's world files do not say which |
 | `geometry` | bytes | an area, as WKB |
 | `bbox` | struct of xmin float32, ymin float32, xmax float32, ymax float32 | the box of the shape |
 
@@ -266,4 +268,14 @@ Taken on 2026-12-27 on one Linux machine: the map files of a private companion t
 
 - The data itself takes the same memory. The first part a process loads costs 2 to 4 MB once, for the Parquet code. On Altis that is about 1 %; on Stratis, where these parts are small, about 11 %.
 - Block sizes of 256, 512 and 1024 m and row groups of 16,384, 65,536 and 262,144 rows made no difference to a full load. Reading the densest square kilometre of Altis (11,710 objects) took 13 ms with 512 m and 16,384 rows, 25 ms with 65,536 and 49 ms with 262,144. Hence 512 m and 16,384 rows.
-- Not measured yet: packs made from the game's files, Windows, and the other parts.
+- Not measured yet: Windows, and loading the other parts.
+
+Baking from the game's files, taken on 2026-12-27 on the same machine (Intel N305, 11 GB memory, NVMe disk) with the game, its DLCs and four mods. All 11 parts, three runs each, the middle one shown, game files already in the system's file cache; the first bake after a start of the machine takes longer.
+
+| Terrain | Objects | Bake | Bake again, nothing changed | Peak memory | Pack |
+|---|---|---|---|---|---|
+| Stratis | 0.16 million | 3.5 s | 2.2 s | 0.5 GB | 19 MB |
+| Altis | 1.8 million | 9.4 s | 3.7 s | 1.1 GB | 129 MB |
+| Enoch | 2.9 million | 9.7 s | 3.2 s | 1.0 GB | 160 MB |
+
+The pictures of a dedicated server install are empty stubs. The baker lists them as `unreadable` and leaves them out, and does not replace real ones by them. A pack with `icons` has to be baked from the full game.

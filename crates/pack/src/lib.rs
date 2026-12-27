@@ -10,9 +10,9 @@ mod shape;
 mod table;
 
 pub use error::PackError;
-pub use extend::Extender;
+pub use extend::{Extender, Origin};
 pub use id::{pbo_checksum, Checksum, Digest, PartKey, SourceName, TerrainName};
-pub use index::{PackIndex, PartEntry, Terrain, FORMAT};
+pub use index::{Gap, GapReason, Inputs, PackIndex, PartEntry, Terrain, FORMAT};
 pub use pack::{copy, verify, Pack};
 pub use parts::flat::{
     Building, BuildingKind, FlatPart, Forest, ForestDensity, Place, PlaceKind, Road, RoadClass,

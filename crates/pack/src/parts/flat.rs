@@ -67,6 +67,11 @@ pub trait FlatPart: Row {
     /// The version of the part.
     const VERSION: u32;
 
+    /// The rule the row breaks, if any: its shape or a number. Writing it would fail.
+    fn fault(&self) -> Option<&'static str> {
+        fault::<Self>(self.shape(), &self.values())
+    }
+
     /// Writes the part's file, its rows ordered by area.
     ///
     /// # Errors
@@ -76,8 +81,8 @@ pub trait FlatPart: Row {
     fn write(rows: &[Self], file: &mut File) -> Result<(), PackError> {
         let part = part::<Self>();
         for (i, row) in rows.iter().enumerate() {
-            let fault = fault::<Self>(row.shape(), &row.values());
-            fault.map_or(Ok(()), |why| Err(part.bad_row(i, why)))?;
+            row.fault()
+                .map_or(Ok(()), |why| Err(part.bad_row(i, why)))?;
         }
         let block = |row: &&Self| {
             let [west, south, east, north] = row.shape().sides();
@@ -340,6 +345,8 @@ named! {
         Pond = "pond",
         /// Flowing water.
         River = "river",
+        /// The game's files do not say which.
+        Unknown = "unknown",
     }
 }
 
@@ -386,7 +393,7 @@ pub struct Building {
     pub height_m: f32,
     /// What it is for.
     pub kind: BuildingKind,
-    /// How many floors it has.
+    /// How many floors it has, 0 when it is not known.
     pub floors: u32,
     /// Whether soldiers can go inside.
     pub enterable: bool,
@@ -399,7 +406,7 @@ pub struct Road {
     pub shape: Shape,
     /// Who can use it.
     pub class: RoadClass,
-    /// Its width in metres.
+    /// Its width in metres, 0 when it is not known.
     pub width_m: f32,
 }
 

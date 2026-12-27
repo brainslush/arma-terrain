@@ -24,5 +24,5 @@ pub use model::{
 };
 pub use path::GamePath;
 pub use picture::Picture;
-pub use roads::{read_roads, Road, RoadClass};
+pub use roads::{read_roads, road_files, FoundRoads, Road, RoadClass};
 pub use world::{ForestCell, ForestGrid, HeightGrid, PlacedObject, Placement, Surfaces, World};

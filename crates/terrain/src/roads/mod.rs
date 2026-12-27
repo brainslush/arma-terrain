@@ -51,6 +51,29 @@ pub struct Road {
     pub line: Vec<[f32; 2]>,
 }
 
+/// What [`read_roads`] found.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FoundRoads {
+    /// The roads.
+    pub roads: Vec<Road>,
+    /// Why the `.dbf` or the `roadslib.cfg` could not be read; the roads are as without it.
+    pub unreadable: Vec<(GamePath, String)>,
+}
+
+/// The files [`read_roads`] reads for the shapefile `shape`: itself, its `.dbf` and the
+/// `roadslib.cfg` beside it.
+///
+/// # Errors
+///
+/// [`TerrainError::Unreadable`] when the path has no name before its ending.
+pub fn road_files(shape: &GamePath) -> Result<[GamePath; 3], TerrainError> {
+    let stem = shape.as_str().trim_end_matches(".shp");
+    let folder = stem.rsplit_once('\\').map_or("", |(folder, _)| folder);
+    let table = GamePath::new(&format!("{stem}.dbf"))?;
+    let library = GamePath::new(&format!("{folder}\\roadslib.cfg"))?;
+    Ok([shape.clone(), table, library])
+}
+
 /// Reads the roads of a world from the shapefile `shape`.
 ///
 /// The `.dbf` and the `roadslib.cfg` beside it give class and width; without them every road
@@ -59,31 +82,37 @@ pub struct Road {
 ///
 /// # Errors
 ///
-/// [`TerrainError::Unreadable`] when a file is damaged or a road lies outside the world, and
+/// [`TerrainError::Unreadable`] when the shapefile is damaged or a road lies outside the world, and
 /// [`TerrainError::Io`] when a PBO cannot be read.
 pub fn read_roads(
     files: &GameFiles,
     shape: &GamePath,
     world_m: f32,
-) -> Result<Vec<Road>, TerrainError> {
+) -> Result<FoundRoads, TerrainError> {
     let Some(file) = files.read(shape)? else {
-        return Ok(Vec::new());
+        return Ok(FoundRoads::default());
     };
     let records =
         shapefile::lines(&file.bytes).map_err(|why| TerrainError::unreadable(shape, why))?;
-    let stem = shape.as_str().trim_end_matches(".shp");
-    let table = GamePath::new(&format!("{stem}.dbf"))?;
-    let ids = match files.read(&table)? {
-        Some(file) => shapefile::column(&file.bytes, "ID")
-            .map_err(|why| TerrainError::unreadable(&table, why))?,
-        None => None,
+    let [_, table, library] = road_files(shape)?;
+    let mut unreadable = Vec::new();
+    // The content of a file the roads can do without.
+    let mut extra = |path: &GamePath| match files.read(path) {
+        Err(TerrainError::Unreadable { why, .. }) => {
+            unreadable.push((path.clone(), why));
+            Ok(None)
+        }
+        file => file.map(|f| f.map(|f| f.bytes)),
     };
-    let folder = stem.rsplit_once('\\').map_or("", |(folder, _)| folder);
-    let types = files
-        .read(&GamePath::new(&format!("{folder}\\roadslib.cfg"))?)?
-        .map_or_else(HashMap::new, |file| {
-            library::types(&String::from_utf8_lossy(&file.bytes).to_lowercase())
-        });
+    let types = extra(&library)?.map_or_else(HashMap::new, |bytes| {
+        library::types(&String::from_utf8_lossy(&bytes).to_lowercase())
+    });
+    let ids = extra(&table)?.map(|bytes| shapefile::column(&bytes, "ID"));
+    let ids = ids.transpose().unwrap_or_else(|why| {
+        unreadable.push((table, why.to_string()));
+        None
+    });
+    let ids = ids.flatten();
 
     let shift = shift(&records, f64::from(world_m)).ok_or_else(|| {
         TerrainError::unreadable(shape, format!("a road lies outside the {world_m} m world"))
@@ -116,7 +145,7 @@ pub fn read_roads(
             });
         }
     }
-    Ok(roads)
+    Ok(FoundRoads { roads, unreadable })
 }
 
 /// How far east of the world the roads were drawn; `None` when they do not fit it.

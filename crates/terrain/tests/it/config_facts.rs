@@ -1,10 +1,10 @@
 use arma_terrain::{ClassParent, GameConfig, GameFiles, GamePath, TerrainError};
 use tempfile::tempdir;
 
-use crate::common::pbo::put;
-use crate::common::rap::Rap::{Class, Set};
-use crate::common::rap::Val::{A, F, I, T};
-use crate::common::rap::{rap, Rap, Val};
+use arma_terrain_testkit::pbo::put;
+use arma_terrain_testkit::rap::Rap::{Class, Set};
+use arma_terrain_testkit::rap::Val::{A, F, I, T};
+use arma_terrain_testkit::rap::{rap, Rap, Val};
 
 fn config(entries: &[Rap]) -> GameConfig {
     let dir = tempdir().unwrap();

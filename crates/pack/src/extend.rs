@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use crate::error::PackError;
-use crate::id::{Checksum, PartKey, SourceName};
-use crate::index::{PackIndex, PartEntry, Terrain};
+use crate::id::{Checksum, Digest, PartKey, SourceName};
+use crate::index::{Gap, Inputs, PackIndex, PartEntry, Terrain};
 use crate::pack::{digest, part_of, write_index, Pack};
 
 /// The name of the lock file in a pack's folder.
@@ -16,6 +16,19 @@ const LOCK_FILE: &str = ".lock";
 
 /// How long a file is kept after it left the index, for readers that still need it.
 const KEEP_LEFTOVERS: Duration = Duration::from_hours(24);
+
+/// What a part is made from.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Origin<'a> {
+    /// The game files used, by the names of their PBOs.
+    pub sources: &'a [SourceName],
+    /// The parts of the pack used.
+    pub made_from: &'a [PartKey],
+    /// The game files that would be needed but cannot be used.
+    pub gaps: &'a [Gap],
+    /// All that was looked up, for a tool that compares more than whole PBOs.
+    pub inputs: Option<&'a Inputs>,
+}
 
 /// A map pack opened to be extended, by one tool at a time.
 ///
@@ -106,27 +119,26 @@ impl Extender {
 
     /// Adds a part, in place of one with the same name and version.
     ///
-    /// `sources` are the game files and `made_from` the parts of this pack that `write` uses. When
-    /// this fails, the pack stays as it was.
+    /// `origin` says what `write` uses. When this fails, the pack stays as it was.
     ///
     /// # Errors
     ///
-    /// [`PackError::Missing`] when a part in `made_from` is not usable, [`PackError::Invalid`] when a
+    /// [`PackError::Missing`] when a part it is made from is not usable, [`PackError::Invalid`] when a
     /// source is not among the installed files, a part is made from itself or the extension is no lower-case word, the error of
     /// `write`, and [`PackError::Io`].
     pub fn add(
         &mut self,
         key: &PartKey,
         extension: &str,
-        sources: &[SourceName],
-        made_from: &[PartKey],
+        origin: &Origin<'_>,
         write: impl FnOnce(&mut File) -> Result<(), PackError>,
     ) -> Result<(), PackError> {
+        let made_from = origin.made_from;
         let origins = self.pack.origins(made_from);
         if made_from.contains(key) || origins.iter().any(|e| e.key() == key) {
             return Err(PackError::invalid(key.to_string(), "made from itself"));
         }
-        let (sources, made_from) = self.origins(sources, made_from)?;
+        let (sources, made_from) = self.origins(origin.sources, made_from)?;
         let temporary = self.pack.dir.join(format!(".{}.tmp", key.name()));
         let added = Self::write_part(&temporary, write)
             .and_then(|()| {
@@ -139,7 +151,14 @@ impl Extender {
                     key, extension, sha256, bytes, &self.tool, sources, made_from,
                 )
             })
-            .and_then(|entry| self.put(&temporary, entry));
+            .and_then(|entry| {
+                let entry = entry.with_gaps(origin.gaps.to_vec());
+                let entry = match origin.inputs {
+                    Some(inputs) => entry.with_inputs(inputs.clone()),
+                    None => entry,
+                };
+                self.put(&temporary, entry)
+            });
         if added.is_err() {
             // The error matters, not whether its leftover could be deleted.
             let _ = fs::remove_file(&temporary);
@@ -158,13 +177,7 @@ impl Extender {
         &self,
         sources: &[SourceName],
         made_from: &[PartKey],
-    ) -> Result<
-        (
-            BTreeMap<SourceName, Checksum>,
-            Vec<(PartKey, crate::Digest)>,
-        ),
-        PackError,
-    > {
+    ) -> Result<(BTreeMap<SourceName, Checksum>, Vec<(PartKey, Digest)>), PackError> {
         let mut sums = BTreeMap::new();
         for name in sources {
             let sum = self.installed.get(name).ok_or_else(|| {

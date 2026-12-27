@@ -5,7 +5,7 @@ use arma_terrain::{GameFiles, GamePath, TerrainError};
 use proptest::prelude::*;
 use tempfile::tempdir;
 
-use crate::common::pbo::{pbo, put};
+use arma_terrain_testkit::pbo::{pbo, put};
 
 fn text(files: &GameFiles, path: &str) -> Option<String> {
     let found = files.read(&GamePath::new(path).unwrap()).unwrap()?;
@@ -153,4 +153,20 @@ proptest! {
         let files = GameFiles::open(&[dir.path().to_owned()]).unwrap();
         let _ = files.read(&GamePath::new(r"p\f").unwrap());
     }
+}
+
+#[test]
+fn the_holder_is_the_pbo_a_file_is_read_from() {
+    let [game, mods] = [tempdir().unwrap(), tempdir().unwrap()];
+    put(game.path(), "a.pbo", "a3", &[("f", b"old")]);
+    put(mods.path(), "b.pbo", "a3", &[("f", b"new")]);
+    let files = GameFiles::open(&[game.path().to_owned(), mods.path().to_owned()]).unwrap();
+    let all = [game.path().join("a.pbo"), mods.path().join("b.pbo")];
+    assert_eq!(files.pbos(), all);
+    let path = GamePath::new(r"a3\f").unwrap();
+    let holder = files.holder(&path).unwrap();
+    assert_eq!(holder, Some(all[1].as_path()));
+    assert_eq!(files.read(&path).unwrap().unwrap().pbo, all[1]);
+    let none = GamePath::new(r"a3\g").unwrap();
+    assert_eq!(files.holder(&none).unwrap(), None);
 }

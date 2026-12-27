@@ -7,8 +7,8 @@ mod number;
 mod rap;
 mod world;
 
-use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 pub use buildings::{BuildingClass, BuildingClasses, ClassParent};
 pub use icons::MapIcon;
@@ -53,8 +53,8 @@ impl Value {
 #[derive(Debug)]
 pub struct GameConfig {
     tree: Tree,
-    /// Texts by key, in lower case.
-    strings: HashMap<String, String>,
+    /// Texts by key, in lower case, with the place of their PBO in `sources`.
+    strings: HashMap<String, (String, usize)>,
     sources: Vec<PathBuf>,
     skipped: Vec<Skipped>,
 }
@@ -118,6 +118,11 @@ impl<'a> Class<'a> {
     /// The value, own or inherited.
     #[must_use]
     pub fn value(&self, key: &str) -> Option<&'a Value> {
+        self.given(key).map(|(value, _)| value)
+    }
+
+    /// The value and the place of its PBO in [`GameConfig::sources`].
+    fn given(&self, key: &str) -> Option<&'a (Value, usize)> {
         let key = key.to_lowercase();
         self.chain()
             .into_iter()
@@ -128,10 +133,14 @@ impl<'a> Class<'a> {
     #[must_use]
     pub fn text(&self, key: &str) -> Option<&'a str> {
         let text = self.value(key)?.text()?;
-        let translated = text
-            .strip_prefix('$')
-            .and_then(|k| self.config.strings.get(&k.to_lowercase()));
-        Some(translated.map_or(text, String::as_str))
+        let translated = self.translated(text);
+        Some(translated.map_or(text, |(text, _)| text))
+    }
+
+    /// What the game shows for `$KEY`, and the place of its PBO.
+    fn translated(&self, text: &str) -> Option<&'a (String, usize)> {
+        let key = text.strip_prefix('$')?;
+        self.config.strings.get(&key.to_lowercase())
     }
 
     /// The number.
@@ -181,6 +190,40 @@ impl<'a> Class<'a> {
         self.chain()
             .iter()
             .any(|c| c.name().eq_ignore_ascii_case(name))
+    }
+
+    /// The PBOs that give these values, own or inherited, or the texts they name.
+    ///
+    /// Of several that set a value the last one gives it, so the others are not listed.
+    #[must_use]
+    pub fn sources(&self, keys: &[&str]) -> BTreeSet<&'a Path> {
+        let found = keys.iter().filter_map(|key| self.given(key));
+        let places = found.flat_map(|(value, place)| {
+            let text = value.text().and_then(|t| self.translated(t));
+            [Some(*place), text.map(|(_, place)| *place)]
+        });
+        self.paths(places.flatten())
+    }
+
+    /// The PBOs that define this class and those it inherits from, or change what one inherits
+    /// from.
+    #[must_use]
+    pub fn makers(&self) -> BTreeSet<&'a Path> {
+        let chain = self.chain().into_iter();
+        self.paths(chain.flat_map(|c| &c.node().makers).copied())
+    }
+
+    /// The PBOs that delete a class inside this one or one it inherits from.
+    #[must_use]
+    pub fn removers(&self) -> BTreeSet<&'a Path> {
+        let chain = self.chain().into_iter();
+        self.paths(chain.flat_map(|c| &c.node().removers).copied())
+    }
+
+    fn paths(&self, places: impl Iterator<Item = usize>) -> BTreeSet<&'a Path> {
+        let sources = &self.config.sources;
+        let paths = places.filter_map(|at| sources.get(at));
+        paths.map(PathBuf::as_path).collect()
     }
 
     fn node(&self) -> &'a Node {

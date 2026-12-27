@@ -2,7 +2,7 @@
 
 A Rust library that reads Arma 3 terrain data from a game install and mod folders: PBO archives, WRP worlds, P3D models, the height grid, roads, objects with their class, forest areas, building footprints and heights, and View Geometry pieces. Design (local, not in git): `docs/superpowers/specs/2026-12-27-map-pack-design.md`, and §6.4 of the hotwash design.
 
-Status: `arma_terrain` and `arma_terrain_pack` exist, `arma_terrain_bake` is planned.
+Status: `arma_terrain`, `arma_terrain_pack` and `arma_terrain_bake` exist; the part `rocks` cannot be baked yet.
 
 Users: a private companion tool (first), and hotwash's baker and viewer.
 
@@ -11,7 +11,8 @@ Users: a private companion tool (first), and hotwash's baker and viewer.
 |---|---|
 | `arma_terrain` | reads the game's files |
 | `arma_terrain_pack` | the map pack format: index, rules, reading and writing each shared part (`docs/mappack.md` is the contract) |
-| `arma_terrain_bake` (planned) | builds the shared parts from what `arma_terrain` reads |
+| `arma_terrain_bake` | builds the shared parts from what `arma_terrain` reads |
+| `arma_terrain_testkit` | builders of made-up game files, for tests only |
 
 ## Vocabulary
 - **Terrain**: one Arma world as the game loads it (for example Altis), with its PBOs.

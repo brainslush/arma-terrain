@@ -15,19 +15,22 @@ struct Addon {
     declares: Vec<String>,
     requires: Vec<String>,
     bytes: Vec<u8>,
+    /// The place of its PBO in the sources.
+    source: usize,
     /// The config every addon builds on. No addon says that it needs it.
     base: bool,
 }
 
 impl Addon {
     /// `None` when the file is damaged.
-    fn parse(bytes: Vec<u8>, base: bool) -> Option<Self> {
+    fn parse(bytes: Vec<u8>, source: usize, base: bool) -> Option<Self> {
         let mut tree = Tree::default();
-        tree.merge(&bytes)?;
+        tree.merge(&bytes, source)?;
         let mut addon = Self {
             declares: Vec::new(),
             requires: Vec::new(),
             bytes,
+            source,
             base,
         };
         let patches = tree.node(Tree::ROOT).classes.get("cfgpatches");
@@ -38,7 +41,7 @@ impl Addon {
         names.sort();
         for (name, &id) in names {
             addon.declares.push(name.clone());
-            if let Some(Value::Array(list)) = tree.node(id).values.get("requiredaddons") {
+            if let Some((Value::Array(list), _)) = tree.node(id).values.get("requiredaddons") {
                 let names = list.iter().filter_map(Value::text);
                 addon.requires.extend(names.map(str::to_lowercase));
             }
@@ -61,15 +64,18 @@ pub fn read(files: &GameFiles) -> GameConfig {
             matches!(file, Some("config.bin" | "stringtable.xml"))
         },
         |pbo, name, content| {
+            // Where the PBO is among the sources, or will be when the file can be read.
+            let listed = config.sources.last().map(PathBuf::as_path) == Some(pbo);
+            let source = config.sources.len() - usize::from(listed);
             let why = match content {
                 Err(e) => Some(e.to_string()),
                 Ok(bytes) if name.ends_with("xml") => {
-                    config
-                        .strings
-                        .extend(texts(&String::from_utf8_lossy(&bytes)));
+                    let xml = String::from_utf8_lossy(&bytes);
+                    let texts = texts(&xml).map(|(key, text)| (key, (text, source)));
+                    config.strings.extend(texts);
                     None
                 }
-                Ok(bytes) => match Addon::parse(bytes, name == BASE) {
+                Ok(bytes) => match Addon::parse(bytes, source, name == BASE) {
                     Some(addon) => {
                         addons.push(addon);
                         None
@@ -82,7 +88,7 @@ pub fn read(files: &GameFiles) -> GameConfig {
                     file: pbo.to_owned(),
                     why,
                 });
-            } else if config.sources.last().map(PathBuf::as_path) != Some(pbo) {
+            } else if !listed {
                 config.sources.push(pbo.to_owned());
             }
         },
@@ -90,7 +96,7 @@ pub fn read(files: &GameFiles) -> GameConfig {
     addons.sort_by_key(|a| !a.base);
     for at in load_order(&addons) {
         // It was read whole once, so it merges whole.
-        let _ = config.tree.merge(&addons[at].bytes);
+        let _ = config.tree.merge(&addons[at].bytes, addons[at].source);
     }
     config.tree.join_lists();
     config

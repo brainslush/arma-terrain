@@ -1,6 +1,6 @@
 //! The index of a map pack: `index.json` as types.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -75,6 +75,25 @@ impl Terrain {
     }
 }
 
+/// Why a file of the game could not be used for a part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GapReason {
+    /// No installed PBO holds it.
+    Missing,
+    /// It is damaged or of an unknown kind.
+    Unreadable,
+}
+
+/// A file of the game that a part needs and that could not be used.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Gap {
+    /// Its path inside the game.
+    pub path: String,
+    /// Why it could not be used.
+    pub why: GapReason,
+}
+
 /// What the index says about one part.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartEntry {
@@ -85,8 +104,23 @@ pub struct PartEntry {
     tool: String,
     sources: BTreeMap<SourceName, Checksum>,
     made_from: Vec<(PartKey, Digest)>,
+    gaps: Vec<Gap>,
+    inputs: Option<Inputs>,
     /// Fields a later version of this crate wrote, kept for it.
     later: Map<String, Value>,
+}
+
+/// All a tool looked up in the game's files to make a part.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inputs {
+    /// Which way of writing it all down the digest is of. Digests of two forms say nothing
+    /// about each other.
+    pub form: u32,
+    /// The digest.
+    pub sha256: Digest,
+    /// The PBOs that had a say in it beside the sources, such as one that hides a class. Their
+    /// content does not matter, only that they are there.
+    pub with: BTreeSet<SourceName>,
 }
 
 impl PartEntry {
@@ -118,8 +152,19 @@ impl PartEntry {
             tool: tool.to_owned(),
             sources,
             made_from,
+            gaps: Vec::new(),
+            inputs: None,
             later: Map::new(),
         })
+    }
+
+    /// The same entry with the files that could not be used, each path once.
+    #[must_use]
+    pub fn with_gaps(mut self, mut gaps: Vec<Gap>) -> Self {
+        gaps.sort();
+        gaps.dedup_by(|a, b| a.path == b.path);
+        self.gaps = gaps;
+        self
     }
 
     /// The part's name and version.
@@ -162,6 +207,25 @@ impl PartEntry {
     #[must_use]
     pub fn made_from(&self) -> &[(PartKey, Digest)] {
         &self.made_from
+    }
+
+    /// The same entry with what the tool looked up to make the part.
+    #[must_use]
+    pub fn with_inputs(mut self, inputs: Inputs) -> Self {
+        self.inputs = Some(inputs);
+        self
+    }
+
+    /// What the tool looked up to make the part, if it says so.
+    #[must_use]
+    pub const fn inputs(&self) -> Option<&Inputs> {
+        self.inputs.as_ref()
+    }
+
+    /// The files of the game the part needs and lacks, by path. The part is usable all the same.
+    #[must_use]
+    pub fn gaps(&self) -> &[Gap] {
+        &self.gaps
     }
 }
 
@@ -296,8 +360,20 @@ struct RawPart {
     tool: String,
     sources: BTreeMap<String, String>,
     made_from: Vec<RawInput>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    gaps: Vec<Gap>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    inputs: Option<RawInputs>,
     #[serde(flatten)]
     later: Map<String, Value>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct RawInputs {
+    form: u32,
+    sha256: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    with: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -305,6 +381,17 @@ struct RawInput {
     name: String,
     version: u32,
     sha256: String,
+}
+
+impl RawInputs {
+    fn parse(self) -> Result<Inputs, PackError> {
+        let with = self.with.iter().map(|name| SourceName::new(name));
+        Ok(Inputs {
+            form: self.form,
+            sha256: self.sha256.parse()?,
+            with: with.collect::<Result<_, _>>()?,
+        })
+    }
 }
 
 impl RawPart {
@@ -330,6 +417,12 @@ impl RawPart {
                     sha256: digest.to_string(),
                 })
                 .collect(),
+            gaps: entry.gaps.clone(),
+            inputs: entry.inputs.as_ref().map(|inputs| RawInputs {
+                form: inputs.form,
+                sha256: inputs.sha256.to_string(),
+                with: inputs.with.iter().map(ToString::to_string).collect(),
+            }),
             later: entry.later.clone(),
         }
     }
@@ -354,7 +447,9 @@ impl RawPart {
             &self.tool,
             sources,
             made_from,
-        )?;
+        )?
+        .with_gaps(self.gaps);
+        entry.inputs = self.inputs.map(RawInputs::parse).transpose()?;
         entry.later = self.later;
         if entry.file == self.file {
             Ok(entry)

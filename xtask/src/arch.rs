@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// The rules table: each workspace crate and the workspace crates it may depend on.
 const RULES: &[(&str, &[&str])] = &[
     ("arma_terrain", &[]),
+    ("arma_terrain_bake", &["arma_terrain", "arma_terrain_pack"]),
     ("arma_terrain_pack", &[]),
+    ("arma_terrain_testkit", &[]),
     ("xtask", &[]),
 ];
 

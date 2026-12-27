@@ -2,7 +2,7 @@
 
 #![expect(clippy::unwrap_used, reason = "a test fails by panicking")]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -10,8 +10,8 @@ use std::sync::mpsc;
 use std::time::{Duration, SystemTime};
 
 use arma_terrain_pack::{
-    copy, verify, Checksum, Digest, Extender, Pack, PackError, PackIndex, PartEntry, PartKey,
-    SourceName, Terrain, TerrainName,
+    copy, verify, Checksum, Digest, Extender, Gap, GapReason, Inputs, Origin, Pack, PackError,
+    PackIndex, PartEntry, PartKey, SourceName, Terrain, TerrainName,
 };
 
 const WORLD: &str = "map_testland.pbo";
@@ -45,11 +45,20 @@ fn extend(packs: &Path, houses: u8) -> Extender {
 fn add(e: &mut Extender, name: &str, sources: &[&str], made_from: &[&str], content: &str) {
     let made_from: Vec<PartKey> = made_from.iter().map(|n| key(n)).collect();
     let sources: Vec<SourceName> = sources.iter().map(|n| source(n)).collect();
-    e.add(&key(name), "bin", &sources, &made_from, |f| {
+    e.add(&key(name), "bin", &origin(&sources, &made_from), |f| {
         f.write_all(content.as_bytes()).unwrap();
         Ok(())
     })
     .unwrap();
+}
+
+const fn origin<'a>(sources: &'a [SourceName], made_from: &'a [PartKey]) -> Origin<'a> {
+    Origin {
+        sources,
+        made_from,
+        gaps: &[],
+        inputs: None,
+    }
 }
 
 fn read(e: &Extender, name: &str) -> String {
@@ -153,6 +162,36 @@ fn a_part_is_outdated_when() {
 }
 
 #[test]
+fn a_part_with_gaps_is_usable() {
+    let packs = tempfile::tempdir().unwrap();
+    let gap = Gap {
+        path: r"a3\x.p3d".into(),
+        why: GapReason::Missing,
+    };
+    let inputs = Inputs {
+        form: 1,
+        sha256: Digest::of(b"looked up"),
+        with: BTreeSet::new(),
+    };
+    let mut e = extend(packs.path(), 1);
+    e.add(
+        &key("models"),
+        "bin",
+        &Origin {
+            gaps: std::slice::from_ref(&gap),
+            inputs: Some(&inputs),
+            ..Origin::default()
+        },
+        |_| Ok(()),
+    )
+    .unwrap();
+    assert!(e.pack().part(&key("models")).is_ok());
+    let entry = e.pack().index().part(&key("models")).unwrap();
+    assert_eq!(entry.gaps(), [gap]);
+    assert_eq!(entry.inputs(), Some(&inputs));
+}
+
+#[test]
 fn a_damaged_part_can_be_built_again() {
     let packs = tempfile::tempdir().unwrap();
     chain(packs.path());
@@ -189,10 +228,20 @@ fn an_input_or_source_must_be_there_to_make_a_part() {
     let packs = tempfile::tempdir().unwrap();
     let mut e = extend(packs.path(), 1);
     let no_write = |_: &mut File| -> Result<(), PackError> { panic!("nothing to write") };
-    let missing = e.add(&key("rocks"), "bin", &[], &[key("objects")], no_write);
+    let missing = e.add(
+        &key("rocks"),
+        "bin",
+        &origin(&[], &[key("objects")]),
+        no_write,
+    );
     assert!(matches!(missing, Err(PackError::Missing(k)) if k == key("objects")));
     assert!(e
-        .add(&key("rocks"), "bin", &[source("a.pbo")], &[], no_write)
+        .add(
+            &key("rocks"),
+            "bin",
+            &origin(&[source("a.pbo")], &[]),
+            no_write
+        )
         .is_err());
 }
 
@@ -216,10 +265,15 @@ fn a_failed_write_leaves_the_pack_as_it_was() {
     let folder = terrain(1).folder(packs.path());
     let before = (files(&folder), fs::read(folder.join("index.json")).unwrap());
     let mut e = extend(packs.path(), 1);
-    let failed = e.add(&key("models"), "bin", &[source(HOUSES)], &[], |f| {
-        f.write_all(b"half").unwrap();
-        Err(PackError::Missing(key("models")))
-    });
+    let failed = e.add(
+        &key("models"),
+        "bin",
+        &origin(&[source(HOUSES)], &[]),
+        |f| {
+            f.write_all(b"half").unwrap();
+            Err(PackError::Missing(key("models")))
+        },
+    );
     assert!(failed.is_err());
     let after = (files(&folder), fs::read(folder.join("index.json")).unwrap());
     assert_eq!(after, before);
@@ -378,7 +432,9 @@ fn a_part_is_never_made_from_itself() {
     chain(packs.path());
     let mut e = extend(packs.path(), 1);
     for input in ["models", "rocks"] {
-        let added = e.add(&key("models"), "bin", &[], &[key(input)], |_| Ok(()));
+        let added = e.add(&key("models"), "bin", &origin(&[], &[key(input)]), |_| {
+            Ok(())
+        });
         assert!(matches!(added, Err(PackError::Invalid { .. })), "{input}");
     }
 }

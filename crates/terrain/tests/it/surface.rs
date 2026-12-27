@@ -1,11 +1,11 @@
-use arma_terrain::{GameFiles, Surfaces, World};
+use arma_terrain::{GameFiles, GamePath, Surfaces, World};
 use tempfile::tempdir;
 
-use crate::common::oprw::Oprw;
-use crate::common::pbo::put;
-use crate::common::rap::Rap::{Class, Set};
-use crate::common::rap::Val::T;
-use crate::common::rap::{rap, Rap};
+use arma_terrain_testkit::oprw::Oprw;
+use arma_terrain_testkit::pbo::put;
+use arma_terrain_testkit::rap::Rap::{Class, Set};
+use arma_terrain_testkit::rap::Val::T;
+use arma_terrain_testkit::rap::{rap, Rap};
 
 fn surfaces(world: &Oprw, files: &[(&str, &[u8])]) -> Option<Surfaces> {
     let dir = tempdir().unwrap();
@@ -78,5 +78,23 @@ fn a_material_that_cannot_be_read_gives_no_texture() {
     let sand = br#"texture="s" texture="m" texture="f" texture="n" texture="sand.paa""#;
     let some = surfaces(&world, &[("text.rvmat", sand)]).unwrap();
     assert_eq!((at(&some, 0, 0), at(&some, 2, 0)), (None, Some("sand.paa")));
-    assert!(surfaces(&world, &[("other", b"")]).is_none());
+    let none = surfaces(&world, &[("other", b"")]).unwrap();
+    assert_eq!(none.textures(), []);
+    assert!(surfaces(&Oprw::default(), &[]).is_none());
+}
+
+#[test]
+fn materials_that_cannot_be_read_are_named() {
+    let world = world(&[]);
+    let named: Vec<String> = World::parse(&world.bytes())
+        .unwrap()
+        .materials()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(named, [r"isle\binary.rvmat", r"isle\text.rvmat"]);
+    // The first is no material, the second is missing.
+    let read = surfaces(&world, &[("binary.rvmat", b"nothing")]).unwrap();
+    let unreadable: Vec<&str> = read.unreadable().iter().map(GamePath::as_str).collect();
+    assert_eq!(unreadable, [r"isle\binary.rvmat"]);
 }

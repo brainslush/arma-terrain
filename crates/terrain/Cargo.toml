@@ -10,6 +10,7 @@ arma-file-formats = { git = "https://github.com/brainslush/arma-file-formats-rs"
 thiserror = "2"
 
 [dev-dependencies]
+arma_terrain_testkit = { path = "../testkit" }
 proptest = "1"
 tempfile = "3"
 

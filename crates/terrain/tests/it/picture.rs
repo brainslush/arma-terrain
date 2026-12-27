@@ -5,7 +5,7 @@ use arma_terrain::{GameFiles, GamePath, Picture, TerrainError};
 use proptest::prelude::*;
 use tempfile::tempdir;
 
-use crate::common::pbo::put;
+use arma_terrain_testkit::pbo::put;
 
 /// A PAA of this kind with one picture.
 fn paa(kind: u16, [width, height]: [u16; 2], data: &[u8]) -> Vec<u8> {

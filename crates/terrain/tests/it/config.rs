@@ -1,13 +1,14 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use arma_terrain::{GameConfig, GameFiles, Value};
 use proptest::prelude::*;
 use tempfile::tempdir;
 
-use crate::common::pbo::put;
-use crate::common::rap::Rap::{Append, Class, Delete, Extern, Set};
-use crate::common::rap::Val::{A, F, I, T};
-use crate::common::rap::{rap, Rap};
+use arma_terrain_testkit::pbo::put;
+use arma_terrain_testkit::rap::Rap::{Append, Class, Delete, Extern, Set};
+use arma_terrain_testkit::rap::Val::{A, F, I, T};
+use arma_terrain_testkit::rap::{rap, Rap};
 
 /// The config of an install with one PBO per list of entries.
 fn config(addons: &[Vec<Rap>]) -> GameConfig {
@@ -287,4 +288,58 @@ proptest! {
         add(dir.path(), 0, &[("config.bin", &bytes), ("stringtable.xml", &bytes)]);
         let _ = read(dir.path()).class(&["a"]);
     }
+}
+
+#[test]
+fn a_value_knows_the_pbo_that_gives_it() {
+    let dir = tempdir().unwrap();
+    let addon = |i, entries: &[Rap]| add(dir.path(), i, &[("config.bin", &rap(entries))]);
+    let base = vec![
+        Set("speed", F(1.0)),
+        Set("name", T("$STR_x")),
+        Set("list", A(vec![F(1.0)])),
+    ];
+    addon(0, &[Class("Base", "", base)]);
+    addon(1, &[Class("Child", "Base", vec![Set("size", F(1.0))])]);
+    let changes = vec![Set("size", F(2.0)), Append("list", vec![F(2.0)])];
+    addon(2, &[Class("Child", "Base", changes)]);
+    let texts = r#"<Key ID="STR_X"><English>text</English></Key>"#;
+    add(dir.path(), 3, &[("stringtable.xml", texts.as_bytes())]);
+    let config = read(dir.path());
+    let child = config.class(&["Child"]).unwrap();
+    let table: [(&[&str], &[&str]); 5] = [
+        (&["Speed"], &["0"]),
+        (&["size"], &["2"]),
+        (&["name"], &["0", "3"]),
+        (&["list"], &["2"]),
+        (&["none", "size", "speed"], &["0", "2"]),
+    ];
+    for (keys, want) in table {
+        let found = child.sources(keys).into_iter();
+        let names: Vec<_> = found.map(|p| p.file_stem().unwrap()).collect();
+        assert_eq!(names, want, "{keys:?}");
+    }
+}
+
+#[test]
+fn a_class_knows_the_pbos_that_define_and_delete() {
+    let dir = tempdir().unwrap();
+    let addon = |i, entries: &[Rap]| add(dir.path(), i, &[("config.bin", &rap(entries))]);
+    let base = Class("Base", "", vec![Class("In", "", vec![])]);
+    addon(0, &[base, Class("Old", "", vec![])]);
+    addon(1, &[Class("Child", "Base", vec![])]);
+    // It changes a value, but not what the class is.
+    addon(2, &[Class("Child", "Base", vec![Set("speed", F(1.0))])]);
+    addon(
+        3,
+        &[Class("Base", "Old", vec![Delete("In"), Delete("None")])],
+    );
+    let config = read(dir.path());
+    let child = config.class(&["Child"]).unwrap();
+    let names = |pbos: BTreeSet<&Path>| -> Vec<String> {
+        let names = pbos.into_iter().map(|p| p.file_stem().unwrap());
+        names.map(|n| n.to_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(names(child.makers()), ["0", "1", "3"]);
+    assert_eq!(names(child.removers()), ["3"]);
 }

@@ -77,7 +77,10 @@ fn each_flat_part_reads_back() {
     round_trip(&[
         road(line(0.0, 0.0), RoadClass::Main),
         road(square(0.0, 600.0, 30.0), RoadClass::Track),
-        road(line(0.0, 1200.0), RoadClass::Path),
+        Road {
+            width_m: 0.0,
+            ..road(line(0.0, 1200.0), RoadClass::Path)
+        },
     ]);
     round_trip(&[
         Forest {
@@ -97,6 +100,10 @@ fn each_flat_part_reads_back() {
         Water {
             shape: square(600.0, 0.0, 50.0),
             kind: WaterKind::River,
+        },
+        Water {
+            shape: square(1200.0, 0.0, 50.0),
+            kind: WaterKind::Unknown,
         },
     ]);
     round_trip(&[

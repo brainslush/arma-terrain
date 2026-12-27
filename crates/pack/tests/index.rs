@@ -2,11 +2,11 @@
 
 #![expect(clippy::unwrap_used, reason = "a test fails by panicking")]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use arma_terrain_pack::{
-    pbo_checksum, Checksum, Digest, PackError, PackIndex, PartEntry, PartKey, SourceName, Terrain,
-    TerrainName,
+    pbo_checksum, Checksum, Digest, Gap, GapReason, Inputs, PackError, PackIndex, PartEntry,
+    PartKey, SourceName, Terrain, TerrainName,
 };
 use proptest::prelude::*;
 
@@ -16,6 +16,13 @@ fn checksum(b: u8) -> Checksum {
 
 fn key(name: &str, version: u32) -> PartKey {
     PartKey::new(name, version).unwrap()
+}
+
+fn gap(path: &str, why: GapReason) -> Gap {
+    Gap {
+        path: path.to_owned(),
+        why,
+    }
 }
 
 fn terrain() -> Terrain {
@@ -119,6 +126,32 @@ fn a_newer_pack_format_is_refused() {
     index["parts"] = "elsewhere".into();
     let parsed = PackIndex::parse(index.to_string().as_bytes());
     assert!(matches!(parsed, Err(PackError::UnknownFormat(1))));
+}
+
+#[test]
+fn gaps_and_inputs_are_kept_in_the_index() {
+    let missing = gap(r"a3\b.p3d", GapReason::Missing);
+    let unreadable = gap(r"a3\a.p3d", GapReason::Unreadable);
+    let given = vec![missing.clone(), unreadable.clone(), missing.clone()];
+    let mut index = PackIndex::new(terrain());
+    let inputs = Inputs {
+        form: 7,
+        sha256: Digest::of(b"looked up"),
+        with: BTreeSet::from([SourceName::new("mod.pbo").unwrap()]),
+    };
+    index.insert(entry("models", 1, 1).with_gaps(given).with_inputs(inputs));
+    let read = PackIndex::parse(&index.to_bytes()).unwrap();
+    assert_eq!(read, index);
+    let held = read.part(&key("models", 1)).unwrap();
+    assert_eq!(held.gaps(), [unreadable, missing]);
+
+    for field in ["gaps", "inputs"] {
+        assert!(json()["parts"][0].get(field).is_none());
+    }
+    let mut other = json();
+    other["parts"][0]["gaps"] = serde_json::json!([{"path": "x", "why": "lost"}]);
+    let refused = PackIndex::parse(&serde_json::to_vec(&other).unwrap());
+    assert!(matches!(refused, Err(PackError::Invalid { .. })));
 }
 
 #[test]

@@ -2,8 +2,8 @@ use arma_terrain::{read_roads, GameFiles, GamePath, Road, RoadClass, TerrainErro
 use proptest::prelude::*;
 use tempfile::tempdir;
 
-use crate::common::pbo::put;
-use crate::common::shape::{dbf, shp};
+use arma_terrain_testkit::pbo::put;
+use arma_terrain_testkit::shape::{dbf, shp};
 
 const WORLD_M: f32 = 8192.0;
 const LINE: &[[f64; 2]] = &[[10.0, 20.0], [30.0, 40.0]];
@@ -12,7 +12,8 @@ fn read(files: &[(&str, &[u8])]) -> Result<Vec<Road>, TerrainError> {
     let dir = tempdir().unwrap();
     put(dir.path(), "a.pbo", "isle", files);
     let files = GameFiles::open(&[dir.path().to_owned()]).unwrap();
-    read_roads(&files, &GamePath::new(r"isle\roads.shp").unwrap(), WORLD_M)
+    let found = read_roads(&files, &GamePath::new(r"isle\roads.shp").unwrap(), WORLD_M)?;
+    Ok(found.roads)
 }
 
 #[test]

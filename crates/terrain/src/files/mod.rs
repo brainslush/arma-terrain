@@ -127,6 +127,16 @@ impl GameFiles {
         Ok(None)
     }
 
+    /// The PBO that holds a file; `None` when none does. The file itself is not read.
+    ///
+    /// # Errors
+    ///
+    /// [`TerrainError`] when a PBO that may hold it cannot be read.
+    pub fn holder(&self, path: &GamePath) -> Result<Option<&Path>, TerrainError> {
+        let found = self.find(path.as_str())?;
+        Ok(found.and_then(|(pbo, _)| self.pbos.get(pbo).map(PathBuf::as_path)))
+    }
+
     /// The content of a file that has to be there.
     pub(crate) fn need(&self, path: &GamePath) -> Result<Vec<u8>, TerrainError> {
         let file = self.read(path)?;
@@ -164,6 +174,12 @@ impl GameFiles {
                 }
             }
         }
+    }
+
+    /// Every PBO that can be read, in the order of the folders, then by path.
+    #[must_use]
+    pub fn pbos(&self) -> &[PathBuf] {
+        &self.pbos
     }
 
     /// The PBOs and folders that were left out.

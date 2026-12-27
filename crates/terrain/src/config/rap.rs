@@ -24,18 +24,23 @@ pub struct Node {
     outer: Option<usize>,
     /// The name of the class it inherits from.
     base: Option<String>,
-    pub values: HashMap<String, Value>,
+    /// Each value with the number of the file that gave it, see [`Tree::merge`].
+    pub values: HashMap<String, (Value, usize)>,
     /// What `+=` adds to lists this class inherits, until [`Tree::join_lists`].
-    added: HashMap<String, Vec<Value>>,
+    added: HashMap<String, (Vec<Value>, usize)>,
     pub classes: HashMap<String, usize>,
     /// The keys of `classes` in the order of their definition.
     pub order: Vec<String>,
+    /// The files that define this class or say what it inherits from, see [`Tree::merge`].
+    pub makers: Vec<usize>,
+    /// The files that delete a class inside this one.
+    pub removers: Vec<usize>,
 }
 
 impl Node {
-    fn set(&mut self, key: String, value: Value) {
+    fn set(&mut self, key: String, value: Value, file: usize) {
         self.added.remove(&key);
-        self.values.insert(key, value);
+        self.values.insert(key, (value, file));
     }
 }
 
@@ -95,13 +100,15 @@ impl Tree {
         }
     }
 
-    /// Merges a file into the tree; `None` when it is damaged, with a part of it merged.
-    pub fn merge(&mut self, bytes: &[u8]) -> Option<()> {
+    /// Merges the file number `file` into the tree; `None` when it is damaged, with a part of it
+    /// merged.
+    pub fn merge(&mut self, bytes: &[u8], file: usize) -> Option<()> {
         if !bytes.starts_with(MAGIC) {
             return None;
         }
         let mut reader = Reader {
             bytes,
+            file,
             at: ROOT_AT,
             // Every byte is read once, unless classes share a body.
             budget: bytes.len().saturating_mul(MAX_SHARED),
@@ -113,12 +120,13 @@ impl Tree {
     pub fn join_lists(&mut self) {
         let mut joined = Vec::new();
         for (id, node) in self.0.iter().enumerate() {
-            for key in node.added.keys() {
-                joined.push((id, key.clone(), Value::Array(self.whole_list(id, key))));
+            for (key, (_, file)) in &node.added {
+                let list = Value::Array(self.whole_list(id, key));
+                joined.push((id, key.clone(), list, *file));
             }
         }
-        for (id, key, list) in joined {
-            self.0[id].set(key, list);
+        for (id, key, list, file) in joined {
+            self.0[id].set(key, list, file);
         }
     }
 
@@ -127,8 +135,8 @@ impl Tree {
         let mut parts = Vec::new();
         for id in self.chain(id) {
             let node = self.node(id);
-            parts.extend(node.added.get(key));
-            if let Some(value) = node.values.get(key) {
+            parts.extend(node.added.get(key).map(|(list, _)| list));
+            if let Some((value, _)) = node.values.get(key) {
                 if let Value::Array(list) = value {
                     parts.push(list);
                 }
@@ -158,8 +166,14 @@ impl Tree {
         }
         let back = std::mem::replace(&mut r.at, at);
         let base = r.text()?;
+        let node = &mut self.0[id];
+        let old = node.base.as_deref().unwrap_or_default();
+        let is_new = !base.is_empty() && !base.eq_ignore_ascii_case(old);
+        if is_new || node.makers.is_empty() {
+            node.makers.push(r.file);
+        }
         if !base.is_empty() {
-            self.0[id].base = Some(base);
+            node.base = Some(base);
         }
         for _ in 0..r.count()? {
             match r.byte()? {
@@ -173,12 +187,12 @@ impl Tree {
                     let kind = r.byte()?;
                     let key = r.text()?.to_lowercase();
                     let value = r.value(kind, 0)?;
-                    self.0[id].set(key, value);
+                    self.0[id].set(key, value, r.file);
                 }
                 2 => {
                     let key = r.text()?.to_lowercase();
                     let list = r.list(0)?;
-                    self.0[id].set(key, Value::Array(list));
+                    self.0[id].set(key, Value::Array(list), r.file);
                 }
                 3 => {
                     let name = r.text()?;
@@ -187,7 +201,9 @@ impl Tree {
                 4 => {
                     let key = r.text()?.to_lowercase();
                     let node = &mut self.0[id];
-                    node.classes.remove(&key);
+                    if node.classes.remove(&key).is_some() {
+                        node.removers.push(r.file);
+                    }
                     node.order.retain(|k| *k != key);
                 }
                 5 => {
@@ -195,10 +211,15 @@ impl Tree {
                     let key = r.text()?.to_lowercase();
                     let mut more = r.list(0)?;
                     let node = &mut self.0[id];
-                    match node.values.get_mut(&key) {
-                        Some(Value::Array(list)) => list.append(&mut more),
-                        _ => node.added.entry(key).or_default().append(&mut more),
-                    }
+                    let (list, file) =
+                        if let Some((Value::Array(list), file)) = node.values.get_mut(&key) {
+                            (list, file)
+                        } else {
+                            let (list, file) = node.added.entry(key).or_default();
+                            (list, file)
+                        };
+                    list.append(&mut more);
+                    *file = r.file;
                 }
                 _ => return None,
             }
@@ -210,6 +231,8 @@ impl Tree {
 
 struct Reader<'a> {
     bytes: &'a [u8],
+    /// The number of the file.
+    file: usize,
     at: usize,
     /// How many more bytes may be read.
     budget: usize,

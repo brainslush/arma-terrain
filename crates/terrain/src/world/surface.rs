@@ -19,6 +19,7 @@ pub struct Surfaces {
     textures: Vec<GamePath>,
     /// Per sample a place in `textures`.
     places: Vec<Option<u16>>,
+    unreadable: Vec<GamePath>,
 }
 
 impl Surfaces {
@@ -45,6 +46,12 @@ impl Surfaces {
     #[must_use]
     pub fn indices(&self) -> &[Option<u16>] {
         &self.places
+    }
+
+    /// The materials that are there and could not be read, or name no colour texture.
+    #[must_use]
+    pub fn unreadable(&self) -> &[GamePath] {
+        &self.unreadable
     }
 
     /// The colour texture of a sample; `None` outside the world and where the game's files do
@@ -103,31 +110,46 @@ impl Ground {
 }
 
 impl World {
+    /// The materials the world file names for its ground, see [`World::surfaces`].
+    #[must_use]
+    pub fn materials(&self) -> Vec<&GamePath> {
+        let materials = self.ground.iter().flat_map(|g| &g.materials);
+        materials.flatten().collect()
+    }
+
     /// Reads which texture covers the ground under each height sample.
     ///
-    /// Materials that are missing or damaged give no texture. `None` when no material can be
-    /// read or the world file does not name them.
+    /// Materials that are missing or damaged give no texture; the damaged ones are listed in
+    /// [`Surfaces::unreadable`]. `None` when the world file names no materials.
     ///
     /// # Errors
     ///
     /// [`TerrainError::Io`] when a PBO cannot be read.
     pub fn surfaces(&self, files: &GameFiles) -> Result<Option<Surfaces>, TerrainError> {
-        let Some(ground) = &self.ground else {
+        let named = |g: &&Ground| g.materials.iter().any(Option::is_some);
+        let Some(ground) = self.ground.as_ref().filter(named) else {
             return Ok(None);
         };
         let mut textures = Vec::new();
         let mut known = HashMap::new();
         // Per material the texture of each slot, as a place in `textures`.
         let mut materials = Vec::with_capacity(ground.materials.len());
-        let mut any = false;
+        let mut unreadable = Vec::new();
         for path in &ground.materials {
-            let file = match path.as_ref().map(|p| files.read(p)).transpose() {
-                Err(TerrainError::Unreadable { .. }) => None,
-                file => file?.flatten(),
-            };
-            any |= file.is_some();
-            let colours = file.map_or_else(Vec::new, |f| colours(&f.bytes));
-            let places = colours.into_iter().map(|colour| {
+            let mut found = Vec::new();
+            if let Some(path) = path {
+                let there = match files.read(path) {
+                    Err(TerrainError::Unreadable { .. }) => true,
+                    file => file?.is_some_and(|f| {
+                        found = colours(&f.bytes);
+                        true
+                    }),
+                };
+                if there && found.is_empty() {
+                    unreadable.push(path.clone());
+                }
+            }
+            let places = found.into_iter().map(|colour| {
                 let colour = colour?;
                 let place = *known.entry(colour.clone()).or_insert_with(|| {
                     textures.push(colour);
@@ -136,9 +158,6 @@ impl World {
                 u16::try_from(place).ok()
             });
             materials.push(places.collect::<Vec<_>>());
-        }
-        if !any {
-            return Ok(None);
         }
         let [cols, rows] = [self.heights.cols, self.heights.rows];
         let [width, height] = [cols, rows].map(|n| n as usize);
@@ -157,6 +176,7 @@ impl World {
             rows,
             textures,
             places,
+            unreadable,
         }))
     }
 }

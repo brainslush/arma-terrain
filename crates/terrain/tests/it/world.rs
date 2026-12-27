@@ -2,8 +2,8 @@ use arma_terrain::{GameFiles, GamePath, RoadClass, TerrainError, World};
 use proptest::prelude::*;
 use tempfile::tempdir;
 
-use crate::common::oprw::{Entry, Matrix, Oprw};
-use crate::common::pbo::put;
+use arma_terrain_testkit::oprw::{Entry, Matrix, Oprw};
+use arma_terrain_testkit::pbo::put;
 
 const UNTURNED: Matrix = [
     [1.0, 0.0, 0.0],
