@@ -139,7 +139,8 @@ fn one_part_can_stand_in_two_versions() {
 
 fn any_entry() -> impl Strategy<Value = PartEntry> {
     (
-        "(x\\.[a-z]{1,5}\\.)?[a-z][a-z_]{3,8}",
+        // No name that Windows reserves, such as "aux", and not "index".
+        "(x\\.[a-z]{1,2}\\.)?p_[a-z_]{2,7}",
         0_u32..5,
         "[a-z0-9]{1,8}",
         any::<([u8; 32], u64)>(),
@@ -149,7 +150,7 @@ fn any_entry() -> impl Strategy<Value = PartEntry> {
             any::<[u8; 20]>().prop_map(Checksum::new),
             0..4,
         ),
-        prop::collection::vec(("[a-z]{4,8}", 0_u32..5, any::<[u8; 32]>()), 0..3),
+        prop::collection::vec(("p_[a-z]{2,6}", 0_u32..5, any::<[u8; 32]>()), 0..3),
     )
         .prop_map(|(name, version, ext, (sha, bytes), tool, sources, made)| {
             let made = made

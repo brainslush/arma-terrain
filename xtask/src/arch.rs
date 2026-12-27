@@ -3,7 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The rules table: each workspace crate and the workspace crates it may depend on.
-const RULES: &[(&str, &[&str])] = &[("arma_terrain_pack", &[]), ("xtask", &[])];
+const RULES: &[(&str, &[&str])] = &[
+    ("arma_terrain", &[]),
+    ("arma_terrain_pack", &[]),
+    ("xtask", &[]),
+];
 
 /// Every violation of the rules table, one line each, sorted.
 pub fn violations(links: &BTreeMap<String, BTreeSet<String>>) -> Vec<String> {

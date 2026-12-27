@@ -8,3 +8,7 @@ dbe = "dbe"
 PN = "PN"
 # P3D level of detail.
 LOD = "LOD"
+
+[default.extend-identifiers]
+# A field of `arma-file-formats`.
+texures = "texures"

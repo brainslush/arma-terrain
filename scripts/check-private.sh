@@ -32,7 +32,8 @@ scan() {
 if [ "${1:-}" = "--staged" ]; then
   scan bash -c 'git diff --cached --no-color -U0 --text | grep "^+" | grep -i -F -f "$1"' _ "$words"
 else
-  scan grep -r -i -n -F -f "$words" --exclude-dir=.git --exclude-dir=target --exclude="$list" .
+  # Tracked and new files; what git ignores, such as local plans, never leaves this machine.
+  scan git grep --untracked -i -n -F -f "$words"
   if git rev-parse --verify -q HEAD > /dev/null; then
     scan bash -c 'git log --all --format="%H %B" | grep -i -F -f "$1"' _ "$words"
   fi

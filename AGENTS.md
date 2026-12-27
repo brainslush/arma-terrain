@@ -2,21 +2,23 @@
 
 A Rust library that reads Arma 3 terrain data from a game install and mod folders: PBO archives, WRP worlds, P3D models, the height grid, roads, objects with their class, forest areas, building footprints and heights, and View Geometry pieces. Design (local, not in git): `docs/superpowers/specs/2026-12-27-map-pack-design.md`, and §6.4 of the hotwash design.
 
-Status: setting up. The readers are extracted from an existing private tool through an issue.
+Status: `arma_terrain` and `arma_terrain_pack` exist, `arma_terrain_bake` is planned.
 
 Users: a private companion tool (first), and hotwash's baker and viewer.
 
-## Crates (planned)
+## Crates
 | Crate | Owns |
 |---|---|
 | `arma_terrain` | reads the game's files |
 | `arma_terrain_pack` | the map pack format: index, rules, reading and writing each shared part (`docs/mappack.md` is the contract) |
-| `arma_terrain_bake` | builds the shared parts from what `arma_terrain` reads |
+| `arma_terrain_bake` (planned) | builds the shared parts from what `arma_terrain` reads |
 
 ## Vocabulary
 - **Terrain**: one Arma world as the game loads it (for example Altis), with its PBOs.
 - **World**: the WRP file of a terrain: height grid, object placements, roads.
 - **Model**: a P3D file. Its LODs include View Geometry (what blocks sight) and its `map` property (tree, bush, rock, ...).
+- **Solid piece**: a convex part of a model, from View Geometry, given by the planes of its sides.
+- **Surface**: the ground texture under a height sample.
 - **Map pack**: one terrain as a folder of parts, shared by all tools that use the terrain.
 - **Part**: one file of a map pack with its own version. Names starting with `x.` belong to other tools.
 - **Object class**: what an object is for a map: `Tree`, `Bush`, `Rock`, `Wall`, `Building`, `Other`.
