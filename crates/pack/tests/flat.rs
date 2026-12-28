@@ -7,7 +7,7 @@ use std::path::Path;
 
 use arma_terrain_pack::{
     read_icons, write_icons, Area, Building, BuildingKind, FlatPart, Forest, Icon, PackError,
-    Place, PlaceKind, Road, RoadClass, Rock, Shape, Wall, WallKind, Water, WaterKind,
+    Place, PlaceKind, Road, RoadClass, Rock, RockArea, Shape, Wall, WallKind, Water, WaterKind,
 };
 use parquet::file::reader::{FileReader, SerializedFileReader};
 use proptest::prelude::*;
@@ -133,6 +133,10 @@ fn each_flat_part_reads_back() {
             edges: vec![3, 3, 4],
         },
     ]);
+    round_trip(&[RockArea {
+        shape: Shape::Area(vec![ring]),
+        rocks: 31,
+    }]);
 }
 
 #[test]
@@ -214,6 +218,12 @@ fn a_rock_has_one_ring_and_an_object_for_each_edge() {
         (vec![ring.clone()], 5, false),
         (vec![ring, hole], 4, false),
     ];
+    let area = |rings: &[Vec<[f32; 2]>]| RockArea {
+        shape: Shape::Area(rings.to_vec()),
+        rocks: 1,
+    };
+    assert_eq!(area(&cases[0].0).fault(), None);
+    assert!(area(&cases[3].0).fault().is_some());
     for (rings, edges, good) in cases {
         let rock = Rock {
             shape: Shape::Area(rings),

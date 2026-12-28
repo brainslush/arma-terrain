@@ -1,5 +1,6 @@
-//! The part `rocks`.
+//! The parts `rocks` and `rock_areas`.
 
+mod areas;
 mod cut;
 mod outline;
 
@@ -12,6 +13,7 @@ use self::outline::{near, outlines, sides, Outline, Part, GAP_M};
 use super::Built;
 use crate::facts::Facts;
 use crate::BakeError;
+pub use areas::areas;
 
 /// How far above the ground a rock is cut: what a kneeling soldier can hide behind.
 const KNEELING_M: f32 = 1.0;

@@ -64,7 +64,7 @@ pub fn bake(request: &Request<'_>, progress: &mut dyn FnMut(Step)) -> Result<Rep
             continue;
         }
         progress(Step::Building(part));
-        let built = parts::build(part, &facts)?;
+        let built = parts::build(part, &facts, &pack)?;
         let damaged = built.unreadable.iter().map(|(path, _)| path.as_str());
         let lost = lost(&pack, part, damaged, &old_icons, &facts);
         if !lost.is_empty() {

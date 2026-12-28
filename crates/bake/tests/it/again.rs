@@ -21,7 +21,7 @@ const GAME: [&str; 1] = ["game"];
 const WITH_MOD: [&str; 2] = ["game", "mod"];
 
 /// What is made from the models.
-const FROM_MODELS: [SharedPart; 7] = [
+const FROM_MODELS: [SharedPart; 8] = [
     SharedPart::Models,
     SharedPart::ModelSolids,
     SharedPart::Objects,
@@ -29,6 +29,7 @@ const FROM_MODELS: [SharedPart; 7] = [
     SharedPart::Places,
     SharedPart::Walls,
     SharedPart::Rocks,
+    SharedPart::RockAreas,
 ];
 const OTHERS: [SharedPart; 5] = [
     SharedPart::Heights,
@@ -86,13 +87,15 @@ fn a_second_bake_builds_nothing() {
 
 #[test]
 fn a_pack_without_rocks_gets_them_and_keeps_the_rest() {
-    let scene = scene();
-    let rest = &PARTS[..11];
-    assert!(!rest.contains(&SharedPart::Rocks));
-    scene.bake(rest);
-    let report = scene.bake(&PARTS);
-    assert_eq!(report.built, [SharedPart::Rocks]);
-    assert_eq!(report.kept, rest);
+    let both = [SharedPart::Rocks, SharedPart::RockAreas];
+    for missing in [&both[..], &both[1..]] {
+        let scene = scene();
+        let rest = &PARTS[..PARTS.len() - missing.len()];
+        scene.bake(rest);
+        let report = scene.bake(&PARTS);
+        assert_eq!(report.built, missing);
+        assert_eq!(report.kept, rest);
+    }
 }
 
 #[test]
@@ -518,6 +521,6 @@ fn the_text_behind_the_digest_stays_the_same() {
     let all = Digest::of(digests.concat().as_bytes()).to_string();
     assert_eq!(
         all,
-        "10e357f38d12470d8764bf431ef0c905171a4dbd290b0992c26f9b6de15cb220"
+        "c747060f37291590d8c2b95fc07310d990646a27e8990a80a475fc69cfc35070"
     );
 }

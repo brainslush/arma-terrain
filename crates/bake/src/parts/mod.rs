@@ -12,7 +12,7 @@ mod walls;
 
 use std::fs::File;
 
-use arma_terrain_pack::{FlatPart, PackError, SharedPart};
+use arma_terrain_pack::{Extender, FlatPart, PackError, Rock, SharedPart};
 
 use crate::facts::Facts;
 use crate::BakeError;
@@ -50,8 +50,12 @@ impl<'a> Built<'a> {
     }
 }
 
-/// Works out the rows of `part`.
-pub fn build<'a>(part: SharedPart, facts: &'a Facts<'_>) -> Result<Built<'a>, BakeError> {
+/// Works out the rows of `part`. The parts it is made from are in the pack.
+pub fn build<'a>(
+    part: SharedPart,
+    facts: &'a Facts<'_>,
+    pack: &Extender,
+) -> Result<Built<'a>, BakeError> {
     match part {
         SharedPart::Heights => ground::heights(facts),
         SharedPart::Models => objects::models(facts),
@@ -65,5 +69,9 @@ pub fn build<'a>(part: SharedPart, facts: &'a Facts<'_>) -> Result<Built<'a>, Ba
         SharedPart::Walls => walls::walls(facts),
         SharedPart::Icons => icons::icons(facts),
         SharedPart::Rocks => rocks::rocks(facts),
+        SharedPart::RockAreas => {
+            let rocks = Rock::read(&pack.part(&SharedPart::Rocks.key())?)?;
+            Ok(rocks::areas(&rocks))
+        }
     }
 }

@@ -59,7 +59,7 @@ pub fn outlines(parts: &[Part]) -> Option<Vec<Outline>> {
     let near = Near::new(parts);
     let alone = rings.len() == 1;
     let outlines = rings.into_iter().filter_map(|ring| {
-        let ring = simplified(ring, origin);
+        let ring = simplified(ring, origin, TOLERANCE_M, |_| true);
         if !is_long(&ring) {
             return None;
         }
@@ -207,15 +207,17 @@ fn joined(shapes: &Vec<Vec<Ring>>) -> Vec<Ring> {
     rings.filter(|ring| ring.len() >= 3).collect()
 }
 
+/// The area of a ring in square metres, below 0 when it runs with the clock.
+pub fn area<T: Copy + Into<f64>>(ring: &[[T; 2]]) -> f64 {
+    let ring = || ring.iter().map(|p| p.map(Into::<f64>::into));
+    let next = ring().skip(1).chain(ring().take(1));
+    let twice = ring().zip(next).map(|(a, b)| a[0] * b[1] - a[1] * b[0]);
+    twice.sum::<f64>() / 2.0
+}
+
 /// Turns a ring against the clock and lets it start at its southernmost, then westernmost point.
 fn in_order(mut ring: Ring) -> Ring {
-    let next = ring.iter().skip(1).chain(ring.first());
-    let area: f64 = ring
-        .iter()
-        .zip(next)
-        .map(|(a, b)| a[0] * b[1] - a[1] * b[0])
-        .sum();
-    if area < 0.0 {
+    if area(&ring) < 0.0 {
         ring.reverse();
     }
     let south = |a: &[f64; 2], b: &[f64; 2]| a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0]));
@@ -226,13 +228,19 @@ fn in_order(mut ring: Ring) -> Ring {
 }
 
 /// The ring in the world without the points that make little difference, in order.
-fn simplified(ring: Ring, origin: [f64; 2]) -> Vec<[f32; 2]> {
+///
+/// The tolerance is halved until the ring does not cross itself and `fits`.
+pub fn simplified(
+    ring: Ring,
+    origin: [f64; 2],
+    mut tolerance: f64,
+    fits: impl Fn(&[[f32; 2]]) -> bool,
+) -> Vec<[f32; 2]> {
     let ring = in_order(ring);
-    let mut tolerance = TOLERANCE_M;
     while tolerance > FINEST_M {
         let simple = placed(&thinned(ring.clone(), tolerance), origin);
         // The two sides of a thin rock may be closer to each other than the tolerance.
-        if simple.len() >= 3 && !crosses_itself(&simple) {
+        if simple.len() >= 3 && !crosses_itself(&simple) && fits(&simple) {
             return simple;
         }
         tolerance /= 2.0;

@@ -195,6 +195,7 @@ pub const fn inputs(part: SharedPart) -> &'static [SharedPart] {
             SharedPart::ModelSolids,
             SharedPart::Heights,
         ],
+        SharedPart::RockAreas => &[SharedPart::Rocks],
         _ => &[],
     }
 }
@@ -254,7 +255,8 @@ pub fn of(part: SharedPart, facts: &Facts<'_>) -> Result<Needs, BakeError> {
         | SharedPart::Objects
         | SharedPart::Forest
         | SharedPart::Water
-        | SharedPart::Rocks => {}
+        | SharedPart::Rocks
+        | SharedPart::RockAreas => {}
     }
     Ok(needs)
 }

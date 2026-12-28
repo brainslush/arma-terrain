@@ -1,5 +1,5 @@
 use arma_terrain_bake::Report;
-use arma_terrain_pack::{Rock, Shape, SharedPart};
+use arma_terrain_pack::{Rock, RockArea, Shape, SharedPart};
 use arma_terrain_testkit::oprw::{Matrix, Oprw};
 use proptest::prelude::*;
 
@@ -11,10 +11,10 @@ const NAMES: [&str; 12] = [
     "k.p3d", "l.p3d",
 ];
 
-/// Bakes objects of these solid pieces and with this `map`, each with a model of its own.
+/// Objects of these solid pieces and with this `map`, each with a model of its own.
 ///
 /// The heights are 4 by 4 samples, 32 m apart, row by row from the south.
-fn bake_as(map: &str, heights: Vec<f32>, objects: &[(&[Box3], Matrix)]) -> (Vec<Rock>, Report) {
+fn scene(map: &str, heights: Vec<f32>, objects: &[(&[Box3], Matrix)]) -> Scene {
     let world = Oprw {
         heights,
         objects: (0..).zip(objects).map(|(i, o)| (i, i, o.1)).collect(),
@@ -29,9 +29,20 @@ fn bake_as(map: &str, heights: Vec<f32>, objects: &[(&[Box3], Matrix)]) -> (Vec<
         });
         (*name, model(whole, &[("map", map)], pieces))
     });
-    let scene = Scene::new(world, models.collect());
+    Scene::new(world, models.collect())
+}
+
+fn bake_as(map: &str, heights: Vec<f32>, objects: &[(&[Box3], Matrix)]) -> (Vec<Rock>, Report) {
+    let scene = scene(map, heights, objects);
     let report = scene.bake(&[SharedPart::Rocks]);
     (rows(&report, SharedPart::Rocks), report)
+}
+
+/// Bakes the areas of rocks of one solid piece each.
+fn bake_areas(rocks: &[Box3], place: [f32; 3]) -> Vec<RockArea> {
+    let rocks = rocks.iter().map(|r| (std::slice::from_ref(r), at(place)));
+    let scene = scene("rock", Vec::new(), &rocks.collect::<Vec<_>>());
+    rows(&scene.bake(&[SharedPart::RockAreas]), SharedPart::RockAreas)
 }
 
 /// Bakes rocks given by their solid pieces in world metres.
@@ -54,7 +65,11 @@ const fn rectangle(x: [f32; 2], y: [f32; 2]) -> [[f32; 2]; 4] {
 }
 
 fn ring(rock: &Rock) -> &[[f32; 2]] {
-    match &rock.shape {
+    outside(&rock.shape)
+}
+
+fn outside(shape: &Shape) -> &[[f32; 2]] {
+    match shape {
         Shape::Area(rings) => &rings[0],
         other => panic!("no area: {other:?}"),
     }
@@ -285,6 +300,41 @@ fn a_low_rock_is_cut_at_25_cm() {
     }
 }
 
+#[test]
+fn only_large_and_high_rocks_are_areas() {
+    let wide = |to, z| block([20.0, to], [20.0, 23.0], z);
+    let table = [
+        (wide(24.8, TALL), 0),
+        (wide(25.2, TALL), 1),
+        (wide(30.0, [0.0, 0.6]), 0),
+    ];
+    for (rock, want) in table {
+        assert_eq!(bake_areas(&[rock], [0.0; 3]).len(), want, "{rock:?}");
+    }
+}
+
+#[test]
+fn an_area_is_simplified_to_half_a_metre() {
+    let rock = block([20.0, 40.0], [20.0, 30.0], TALL);
+    let bump = |high: f32| block([28.0, 32.0], [29.0, 30.0 + high], TALL);
+    // Half a metre would leave nothing of the first, and too little of the second.
+    let narrow = block([20.0, 28.0], [20.0, 20.45], TALL);
+    let bar = block([20.0, 34.0], [20.0, 20.6], TALL);
+    let step = block([21.0, 33.0], [20.3, 21.05], TALL);
+    let table: [(&[Box3], usize); 4] = [
+        (&[rock, bump(0.35)], 4),
+        (&[rock, bump(1.0)], 8),
+        (&[narrow], 4),
+        (&[bar, step], 8),
+    ];
+    for (rocks, corners) in table {
+        let found = bake_areas(rocks, [0.0; 3]);
+        assert_eq!(found.len(), 1, "{rocks:?}");
+        assert_eq!(found[0].rocks as usize, rocks.len());
+        assert_eq!(outside(&found[0].shape).len(), corners, "{found:?}");
+    }
+}
+
 /// Whether two edges of a ring that are not neighbours have a point in common.
 fn crosses_itself(ring: &[[f32; 2]]) -> bool {
     let side = |a: [f32; 2], b: [f32; 2], c: [f32; 2]| {
@@ -400,6 +450,13 @@ proptest! {
         prop_assert_ne!(found.len(), 0);
         for rock in found {
             prop_assert!(!crosses_itself(ring(&rock)), "{rock:?}");
+        }
+        let place = at([30_000.0, 0.0, 0.0]);
+        let far: Vec<(&[Box3], Matrix)> = rocks.iter().map(|r| (*r, place)).collect();
+        let scene = scene("rock", Vec::new(), &far);
+        let report = scene.bake(&[SharedPart::RockAreas]);
+        for area in rows::<RockArea>(&report, SharedPart::RockAreas) {
+            prop_assert!(!crosses_itself(outside(&area.shape)), "{area:?}");
         }
     }
 }

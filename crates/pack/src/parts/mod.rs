@@ -34,13 +34,15 @@ pub enum SharedPart {
     Walls,
     /// The outlines of the rocks.
     Rocks,
+    /// The large rock formations as simple areas.
+    RockAreas,
     /// The pictures of the map icons.
     Icons,
 }
 
 impl SharedPart {
     /// All shared parts, each after the parts it is made from.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Heights,
         Self::Models,
         Self::ModelSolids,
@@ -52,6 +54,7 @@ impl SharedPart {
         Self::Places,
         Self::Walls,
         Self::Rocks,
+        Self::RockAreas,
         Self::Icons,
     ];
 
@@ -74,6 +77,7 @@ impl SharedPart {
             Self::Places => flat::part::<flat::Place>(),
             Self::Walls => flat::part::<flat::Wall>(),
             Self::Rocks => flat::part::<flat::Rock>(),
+            Self::RockAreas => flat::part::<flat::RockArea>(),
             Self::Icons => icons::PART,
         }
     }

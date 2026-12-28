@@ -485,6 +485,15 @@ pub struct Rock {
     pub edges: Vec<u32>,
 }
 
+/// One large rock formation or rock, simplified.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RockArea {
+    /// Its outline.
+    pub shape: Shape,
+    /// How many rocks it stands for.
+    pub rocks: u32,
+}
+
 impl FlatPart for Building {
     const NAME: &'static str = "buildings";
     const VERSION: u32 = 1;
@@ -762,6 +771,41 @@ impl Row for Rock {
                 _ => Some("an outline with a hole"),
             },
             _ => Some(MISTYPED),
+        }
+    }
+}
+
+impl FlatPart for RockArea {
+    const NAME: &'static str = "rock_areas";
+    const VERSION: u32 = 1;
+}
+
+impl Row for RockArea {
+    const SHAPES: &'static [&'static str] = &["Polygon"];
+    const COLUMNS: &'static [(&'static str, Kind)] = &[("rocks", Kind::Count)];
+
+    fn shape(&self) -> &Shape {
+        &self.shape
+    }
+
+    fn values(&self) -> Vec<Value> {
+        vec![Value::Count(self.rocks)]
+    }
+
+    fn of(shape: Shape, values: &[Value]) -> Result<Self, &'static str> {
+        let [Value::Count(rocks)] = values else {
+            return Err(MISTYPED);
+        };
+        Ok(Self {
+            shape,
+            rocks: *rocks,
+        })
+    }
+
+    fn misfit(shape: &Shape, _values: &[Value]) -> Option<&'static str> {
+        match shape {
+            Shape::Area(rings) if rings.len() > 1 => Some("an outline with a hole"),
+            _ => None,
         }
     }
 }

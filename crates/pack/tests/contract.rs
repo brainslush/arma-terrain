@@ -8,7 +8,7 @@ use std::path::Path;
 
 use arma_terrain_pack::{
     write_icons, write_models, write_solids, Building, FlatPart, Forest, Heights, Objects, Place,
-    Road, Rock, SharedPart, Wall, Water,
+    Road, Rock, RockArea, SharedPart, Wall, Water,
 };
 use arrow_schema::DataType;
 use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
@@ -50,7 +50,7 @@ fn part_in(path: &Path) -> (String, Part) {
 }
 
 fn written_parts() -> BTreeMap<String, Part> {
-    let writers: [fn(&mut File); 12] = [
+    let writers: [fn(&mut File); 13] = [
         |f| {
             Heights::new(2, 2, 1.0, vec![0.0; 4])
                 .unwrap()
@@ -67,6 +67,7 @@ fn written_parts() -> BTreeMap<String, Part> {
         |f| Place::write(&[], f).unwrap(),
         |f| Wall::write(&[], f).unwrap(),
         |f| Rock::write(&[], f).unwrap(),
+        |f| RockArea::write(&[], f).unwrap(),
         |f| write_icons(&[], f).unwrap(),
     ];
     let dir = tempfile::tempdir().unwrap();
