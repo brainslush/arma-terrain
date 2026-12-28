@@ -6,8 +6,8 @@ use std::fs::File;
 use std::path::Path;
 
 use arma_terrain_pack::{
-    read_icons, write_icons, Area, Building, BuildingKind, FlatPart, Forest, ForestDensity, Icon,
-    PackError, Place, PlaceKind, Road, RoadClass, Rock, Shape, Wall, WallKind, Water, WaterKind,
+    read_icons, write_icons, Area, Building, BuildingKind, FlatPart, Forest, Icon, PackError,
+    Place, PlaceKind, Road, RoadClass, Rock, Shape, Wall, WallKind, Water, WaterKind,
 };
 use parquet::file::reader::{FileReader, SerializedFileReader};
 use proptest::prelude::*;
@@ -85,11 +85,11 @@ fn each_flat_part_reads_back() {
     round_trip(&[
         Forest {
             shape: square(0.0, 0.0, 32.0),
-            density: ForestDensity::Sparse,
+            corners: [0.0, 0.25, 0.5, 0.75],
         },
         Forest {
             shape: square(600.0, 0.0, 32.0),
-            density: ForestDensity::Dense,
+            corners: [1.0, 2.0, 3.0, 4.0],
         },
     ]);
     round_trip(&[

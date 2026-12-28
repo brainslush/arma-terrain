@@ -24,7 +24,7 @@ pub enum SharedPart {
     Buildings,
     /// The roads.
     Roads,
-    /// The forests.
+    /// How dense the forest is, cell by cell.
     Forest,
     /// The ponds and rivers.
     Water,

@@ -329,16 +329,6 @@ named! {
 }
 
 named! {
-    /// How dense a forest is.
-    ForestDensity {
-        /// Trees, but fewer than where the game's map draws a forest.
-        Sparse = "sparse",
-        /// What the game's map draws as forest.
-        Dense = "dense",
-    }
-}
-
-named! {
     /// Water above the sea.
     WaterKind {
         /// Standing water.
@@ -410,13 +400,13 @@ pub struct Road {
     pub width_m: f32,
 }
 
-/// One forest.
+/// One cell of the game's forest grid.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Forest {
-    /// Its area.
+    /// The square it covers.
     pub shape: Shape,
-    /// How dense it is.
-    pub density: ForestDensity,
+    /// How dense the trees are at the south-west, south-east, north-west and north-east corner.
+    pub corners: [f32; 4],
 }
 
 /// One pond or river. The sea is where the heights are below 0.
@@ -551,28 +541,34 @@ impl Row for Road {
 
 impl FlatPart for Forest {
     const NAME: &'static str = "forest";
-    const VERSION: u32 = 1;
+    const VERSION: u32 = 2;
 }
 
 impl Row for Forest {
     const SHAPES: &'static [&'static str] = &["Polygon"];
-    const COLUMNS: &'static [(&'static str, Kind)] = &[("density", Kind::Text)];
+    const COLUMNS: &'static [(&'static str, Kind)] = &[
+        ("sw", Kind::Number),
+        ("se", Kind::Number),
+        ("nw", Kind::Number),
+        ("ne", Kind::Number),
+    ];
 
     fn shape(&self) -> &Shape {
         &self.shape
     }
 
     fn values(&self) -> Vec<Value> {
-        vec![Value::Text(self.density.text().to_owned())]
+        self.corners.map(Value::Number).to_vec()
     }
 
     fn of(shape: Shape, values: &[Value]) -> Result<Self, &'static str> {
-        let [Value::Text(density)] = values else {
+        let [Value::Number(sw), Value::Number(se), Value::Number(nw), Value::Number(ne)] = values
+        else {
             return Err(MISTYPED);
         };
         Ok(Self {
             shape,
-            density: ForestDensity::parse(density)?,
+            corners: [*sw, *se, *nw, *ne],
         })
     }
 }

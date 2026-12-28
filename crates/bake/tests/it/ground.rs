@@ -1,7 +1,6 @@
 use arma_terrain_bake::BakeError;
 use arma_terrain_pack::{
-    pbo_checksum, Forest, ForestDensity, GapReason, Heights, Road, RoadClass, Shape, SharedPart,
-    Water, WaterKind,
+    pbo_checksum, Forest, GapReason, Heights, Road, RoadClass, Shape, SharedPart, Water, WaterKind,
 };
 use arma_terrain_testkit::oprw::{Entry, Oprw};
 use arma_terrain_testkit::rap::Rap::Set;
@@ -112,64 +111,28 @@ fn a_road_file_that_cannot_be_used_is_a_gap() {
     assert_eq!(rows::<Road>(&report, SharedPart::Roads).len(), 2);
 }
 
-/// The forest of 4 by 4 cells, 32 m wide: `#` dense, `+` sparse, north first.
-fn forest(map: [&str; 4]) -> Vec<Forest> {
+#[test]
+fn a_forest_cell_keeps_the_densities_at_its_corners() {
     let mut world = Oprw::default();
-    let cells = map.iter().rev().flat_map(|row| row.chars());
-    for (i, cell) in cells.enumerate() {
-        world.entry_starts[i] = u32::try_from(world.entries.len() * 28).unwrap();
-        let density = match cell {
-            '#' => 2.0,
-            '+' => 0.5,
-            _ => continue,
-        };
-        world.entries.push(Entry::Forest([density; 4]));
-    }
+    let [dense, thin] = [[1.0, 2.0, 0.5, 1.5], [0.0, 0.0, 0.0, 0.25]];
+    // The cells 1 and 6 of 4 by 4, row by row from the south-west.
+    world.entry_starts[2..].fill(28);
+    world.entry_starts[7..].fill(56);
+    world.entries = vec![Entry::Forest(dense), Entry::Forest(thin)];
     let install = Install::new(&world, Vec::new());
     let report = install.bake(&[SharedPart::Forest]);
     assert!(!report.no_forest_grid);
-    rows(&report, SharedPart::Forest)
-}
-
-fn area(rings: &[&[[f32; 2]]]) -> Shape {
-    let metres = |p: &[f32; 2]| p.map(|v| v * 32.0);
-    let ring = |r: &&[[f32; 2]]| r.iter().map(metres).collect();
-    Shape::Area(rings.iter().map(ring).collect())
-}
-
-#[test]
-fn forest_cells_of_one_density_become_one_area() {
-    let ring = forest(["....", "###.", "#.#.", "###."]);
-    let outside: &[[f32; 2]] = &[[0.0, 0.0], [3.0, 0.0], [3.0, 3.0], [0.0, 3.0]];
-    let hole: &[[f32; 2]] = &[[1.0, 1.0], [1.0, 2.0], [2.0, 2.0], [2.0, 1.0]];
-    assert_eq!(ring.len(), 1);
-    assert_eq!(ring[0].shape, area(&[outside, hole]));
-
-    let square =
-        |x: f32, y: f32| area(&[&[[x, y], [x + 1.0, y], [x + 1.0, y + 1.0], [x, y + 1.0]]]);
-    let corner = forest(["....", "....", ".#..", "#+.."]);
-    let shapes: Vec<(Shape, ForestDensity)> =
-        corner.into_iter().map(|f| (f.shape, f.density)).collect();
-    let dense = ForestDensity::Dense;
-    let want = [
-        (square(0.0, 0.0), dense),
-        (square(1.0, 0.0), ForestDensity::Sparse),
-        (square(1.0, 1.0), dense),
-    ];
-    assert_eq!(shapes.len(), 3);
-    assert!(want.iter().all(|w| shapes.contains(w)), "{shapes:?}");
-}
-
-#[test]
-fn a_hole_that_meets_the_outside_at_a_corner_stays_a_hole() {
-    let forest = forest(["##..", "#.#.", "###.", "...."]);
-    let [row] = &forest[..] else {
-        panic!("one area, not {forest:?}");
+    let cell = |x: f32, y: f32, corners| Forest {
+        shape: Shape::Area(vec![vec![
+            [x, y],
+            [x + 32.0, y],
+            [x + 32.0, y + 32.0],
+            [x, y + 32.0],
+        ]]),
+        corners,
     };
-    let Shape::Area(rings) = &row.shape else {
-        panic!("an area");
-    };
-    assert_eq!(rings.iter().map(Vec::len).collect::<Vec<_>>(), [6, 4]);
+    let want = [cell(32.0, 0.0, dense), cell(64.0, 32.0, thin)];
+    assert_eq!(rows::<Forest>(&report, SharedPart::Forest), want);
 }
 
 #[test]

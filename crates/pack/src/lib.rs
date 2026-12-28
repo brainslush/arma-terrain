@@ -15,8 +15,8 @@ pub use id::{pbo_checksum, Checksum, Digest, PartKey, SourceName, TerrainName};
 pub use index::{Gap, GapReason, Inputs, PackIndex, PartEntry, Terrain, FORMAT};
 pub use pack::{copy, verify, Pack};
 pub use parts::flat::{
-    Building, BuildingKind, FlatPart, Forest, ForestDensity, Place, PlaceKind, Road, RoadClass,
-    Rock, Wall, WallKind, Water, WaterKind,
+    Building, BuildingKind, FlatPart, Forest, Place, PlaceKind, Road, RoadClass, Rock, Wall,
+    WallKind, Water, WaterKind,
 };
 pub use parts::heights::{HeightWindow, Heights};
 pub use parts::icons::{read_icons, write_icons, Icon};

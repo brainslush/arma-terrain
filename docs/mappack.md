@@ -178,13 +178,18 @@ One row is one road.
 
 ### `forest`
 
-Version: 1
+Version: 2
 
-One row is one forest.
+One row is one cell of the game's forest grid, a square, with the tree density at its corners. Cells without trees are not listed. The game's map draws a cell as forest from a mean density of 1.
+
+For a smooth edge, draw the line where the density between the corners is 1, also through cells that are not listed. A corner has the highest density any cell gives it, 0 when none does. When only two opposite corners of a cell reach 1, they hang together if its mean does.
 
 | Column | Type | Meaning |
 |---|---|---|
-| `density` | text | `dense` where the game's map draws a forest, else `sparse` |
+| `sw` | float32 | tree density at the south-west corner |
+| `se` | float32 | south-east |
+| `nw` | float32 | north-west |
+| `ne` | float32 | north-east |
 | `geometry` | bytes | an area, as WKB |
 | `bbox` | struct of xmin float32, ymin float32, xmax float32, ymax float32 | the box of the shape |
 
