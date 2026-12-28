@@ -11,8 +11,7 @@ use arrow_schema::Field;
 
 use crate::error::PackError;
 use crate::table::{
-    column, flags, float_list, float_list_type, float_lists, floats, numbers, texts, write, PartId,
-    Table,
+    column, flags, floats, list, list_type, lists, numbers, texts, write, PartId, Table,
 };
 
 pub(crate) const MODELS: PartId = PartId {
@@ -214,9 +213,9 @@ pub fn write_solids(solids: &[Vec<Solid>], file: &mut File) -> Result<(), PackEr
         column("door", Arc::new(doors)),
     ];
     columns.extend(box_columns(rows().map(|s| (s.min, s.max))));
-    columns.push(float_list(
+    columns.push(column(
         "planes",
-        rows().map(|s| s.planes.as_flattened()),
+        list::<Float32Type>(rows().map(|s| s.planes.as_flattened())),
     ));
     let starts = solids.iter().scan(0, |at, pieces| {
         let start = *at;
@@ -236,7 +235,7 @@ pub fn write_solids(solids: &[Vec<Solid>], file: &mut File) -> Result<(), PackEr
 pub fn read_solids(path: &Path, models: usize) -> Result<Vec<Vec<Solid>>, PackError> {
     let mut want = vec![("model", UInt32), ("door", Boolean)];
     want.extend(BOX.map(|name| (name, Float32)));
-    want.push(("planes", float_list_type()));
+    want.push(("planes", list_type::<Float32Type>()));
     let mut solids = vec![Vec::new(); models];
     Table::open(path, SOLIDS, &want)?.read(None, |first, batch| {
         let (of, doors) = (numbers::<UInt32Type>(batch, 0)?, flags(batch, 1)?);
@@ -244,7 +243,7 @@ pub fn read_solids(path: &Path, models: usize) -> Result<Vec<Vec<Solid>>, PackEr
         for (i, side) in sides.iter_mut().enumerate() {
             *side = numbers::<Float32Type>(batch, 2 + i)?;
         }
-        for (i, planes) in float_lists(batch, 8)?.enumerate() {
+        for (i, planes) in lists::<Float32Type>(batch, 8)?.enumerate() {
             let row = first + i;
             let (planes, rest) = planes.as_chunks::<4>();
             if !rest.is_empty() {

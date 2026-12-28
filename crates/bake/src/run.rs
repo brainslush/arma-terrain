@@ -26,7 +26,7 @@ use crate::{BakeError, Report, Request, Step, PARTS};
 /// cannot be built by this version, or the pack would lose what it has ([`BakeError::Worse`]). Other
 /// files that are missing or damaged are listed in [`Report::gaps`].
 pub fn bake(request: &Request<'_>, progress: &mut dyn FnMut(Step)) -> Result<Report, BakeError> {
-    let wanted = in_order(request.parts)?;
+    let wanted = in_order(request.parts);
     let facts = Facts::read(request)?;
     let installed = facts.checksums.iter();
     let installed = installed.filter_map(|(pbo, sum)| Some((name_of(pbo)?, *sum)));
@@ -93,19 +93,16 @@ pub fn bake(request: &Request<'_>, progress: &mut dyn FnMut(Step)) -> Result<Rep
 }
 
 /// The parts with those they are made from, in the order to build them.
-fn in_order(parts: &[SharedPart]) -> Result<Vec<SharedPart>, BakeError> {
+fn in_order(parts: &[SharedPart]) -> Vec<SharedPart> {
     let mut open = parts.to_vec();
     let mut wanted = Vec::new();
     while let Some(part) = open.pop() {
-        if !PARTS.contains(&part) {
-            return Err(BakeError::NotBuildable(part));
-        }
         if !wanted.contains(&part) {
             wanted.push(part);
             open.extend(needs::inputs(part));
         }
     }
-    Ok(PARTS.into_iter().filter(|p| wanted.contains(p)).collect())
+    PARTS.into_iter().filter(|p| wanted.contains(p)).collect()
 }
 
 /// The PBOs left out, each once.

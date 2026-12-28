@@ -21,13 +21,14 @@ const GAME: [&str; 1] = ["game"];
 const WITH_MOD: [&str; 2] = ["game", "mod"];
 
 /// What is made from the models.
-const FROM_MODELS: [SharedPart; 6] = [
+const FROM_MODELS: [SharedPart; 7] = [
     SharedPart::Models,
     SharedPart::ModelSolids,
     SharedPart::Objects,
     SharedPart::Buildings,
     SharedPart::Places,
     SharedPart::Walls,
+    SharedPart::Rocks,
 ];
 const OTHERS: [SharedPart; 5] = [
     SharedPart::Heights,
@@ -81,6 +82,17 @@ fn a_second_bake_builds_nothing() {
     assert_eq!(content(&first.folder), before);
     assert_eq!(scene.shelf.reads.get(), 0);
     assert!(second.no_forest_grid);
+}
+
+#[test]
+fn a_pack_without_rocks_gets_them_and_keeps_the_rest() {
+    let scene = scene();
+    let rest = &PARTS[..11];
+    assert!(!rest.contains(&SharedPart::Rocks));
+    scene.bake(rest);
+    let report = scene.bake(&PARTS);
+    assert_eq!(report.built, [SharedPart::Rocks]);
+    assert_eq!(report.kept, rest);
 }
 
 #[test]
@@ -506,6 +518,6 @@ fn the_text_behind_the_digest_stays_the_same() {
     let all = Digest::of(digests.concat().as_bytes()).to_string();
     assert_eq!(
         all,
-        "f2c2dda6cb936a51e819e13f5018479506a8926bae1e4861bd9fa40756f6f9c1"
+        "10e357f38d12470d8764bf431ef0c905171a4dbd290b0992c26f9b6de15cb220"
     );
 }

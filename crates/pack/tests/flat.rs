@@ -118,10 +118,21 @@ fn each_flat_part_reads_back() {
         width_m: 1.2,
         military: true,
     }]);
-    round_trip(&[Rock {
-        shape: square(5.0, 5.0, 12.0),
-        rocks: 31,
-    }]);
+    let ring = vec![[5.0, 5.0], [17.0, 5.0], [17.0, 9.0], [5.0, 9.0]];
+    round_trip(&[
+        Rock {
+            shape: Shape::Area(vec![ring.clone()]),
+            rocks: 31,
+            cut_m: 1.0,
+            edges: vec![7, 7, 9, 12],
+        },
+        Rock {
+            shape: Shape::Area(vec![ring[..3].to_vec()]),
+            rocks: 1,
+            cut_m: 0.25,
+            edges: vec![3, 3, 4],
+        },
+    ]);
 }
 
 #[test]
@@ -191,6 +202,27 @@ fn a_line_needs_two_points_and_a_ring_three() {
     // A building without an area has no footprint.
     let mut file = tempfile::tempfile().unwrap();
     assert!(Building::write(&[building(line(0.0, 0.0))], &mut file).is_err());
+}
+
+#[test]
+fn a_rock_has_one_ring_and_an_object_for_each_edge() {
+    let ring = vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]];
+    let hole = vec![[1.0, 1.0], [2.0, 1.0], [2.0, 2.0]];
+    let cases = [
+        (vec![ring.clone()], 4, true),
+        (vec![ring.clone()], 3, false),
+        (vec![ring.clone()], 5, false),
+        (vec![ring, hole], 4, false),
+    ];
+    for (rings, edges, good) in cases {
+        let rock = Rock {
+            shape: Shape::Area(rings),
+            rocks: 1,
+            cut_m: 1.0,
+            edges: vec![0; edges],
+        };
+        assert_eq!(rock.fault().is_none(), good, "{edges} edges");
+    }
 }
 
 #[test]

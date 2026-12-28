@@ -241,12 +241,16 @@ One row is one wall or fence. Made from `objects`.
 
 Version: 1
 
-One row is one rock formation, or one large rock, as the outline of what a kneeling soldier can hide behind: cut 1.0 m above the ground or the sea, whichever is higher. Rocks too low for that are cut at 0.25 m, and those that do not reach that height have no outline. Neighbours closer than 0.6 m are one formation. Rocks smaller than 2.5 m are left out; they are in `objects`. Made from `objects`, `model_solids` and `heights`.
+One row is one rock formation, or one rock, as the outline of what a kneeling soldier can hide behind. Rocks are cut 1.0 m above the ground or the sea, whichever is higher; the cut follows the slope, triangle by triangle of `heights`. Pieces of rock less than 0.4 m across both ways do not count, nor does rock no thicker than 1 cm. Gaps narrower than 0.6 m between neighbours are closed and gaps enclosed by rock are filled, so an outline has no holes. It is simplified to 0.15 m.
+
+A rock without an outline at 1.0 m is cut at 0.25 m instead. Such rocks are joined only with each other, and left out inside an outline cut at 1.0 m. Outlines shorter than 0.6 m are left out, and rocks without solid pieces have none; all rocks are in `objects`. Made from `objects`, `model_solids` and `heights`.
 
 | Column | Type | Meaning |
 |---|---|---|
 | `rocks` | uint32 | how many rocks it stands for |
-| `geometry` | bytes | an area, as WKB |
+| `cut_m` | float32 | how far above the ground it is cut: 1.0 or 0.25 |
+| `edges` | list of uint32 | for each edge the number of the object it belongs to, the nearest one across a closed gap; the first edge runs from the first point of the ring to the second |
+| `geometry` | bytes | an area of one ring, against the clock, as WKB |
 | `bbox` | struct of xmin float32, ymin float32, xmax float32, ymax float32 | the box of the shape |
 
 ### `icons`
@@ -275,12 +279,21 @@ Taken on 2026-12-27 on one Linux machine: the map files of a private companion t
 - Block sizes of 256, 512 and 1024 m and row groups of 16,384, 65,536 and 262,144 rows made no difference to a full load. Reading the densest square kilometre of Altis (11,710 objects) took 13 ms with 512 m and 16,384 rows, 25 ms with 65,536 and 49 ms with 262,144. Hence 512 m and 16,384 rows.
 - Not measured yet: Windows, and loading the other parts.
 
-Baking from the game's files, taken on 2026-12-27 on the same machine (Intel N305, 11 GB memory, NVMe disk) with the game, its DLCs and four mods. All 11 parts, three runs each, the middle one shown, game files already in the system's file cache; the first bake after a start of the machine takes longer.
+Baking from the game's files, taken on 2026-12-27 on the same machine (Intel N305, 11 GB memory, NVMe disk) with the game, its DLCs and four mods. All parts but `rocks`, three runs each, the middle one shown, game files already in the system's file cache; the first bake after a start of the machine takes longer.
 
 | Terrain | Objects | Bake | Bake again, nothing changed | Peak memory | Pack |
 |---|---|---|---|---|---|
 | Stratis | 0.16 million | 3.5 s | 2.2 s | 0.5 GB | 19 MB |
 | Altis | 1.8 million | 9.4 s | 3.7 s | 1.1 GB | 129 MB |
 | Enoch | 2.9 million | 9.7 s | 3.2 s | 1.0 GB | 160 MB |
+
+What `rocks` adds, taken on 2026-12-28 on another machine (AMD Ryzen 7 3700X, 15 GB memory, WSL2) with a dedicated server install, in the same way:
+
+| Terrain | Outlines | Bake without `rocks` | Bake with `rocks` | Bake again, nothing changed | Peak memory | `rocks` |
+|---|---|---|---|---|---|---|
+| Stratis | 25 thousand | 3.2 s | 16.0 s | 1.8 s | 0.5 GB, the same without | 1.9 MB |
+| Altis | 225 thousand | 8.7 s | 128 s | 3.2 s | 1.1 GB, the same without | 14.7 MB |
+
+Rock at the height of the cut that lies outside of the outlines is 2.7 % of the area on Stratis and 3.2 % on Altis, nearly all of it strips along the edges no wider than 0.17 m, which the simplifying leaves out. The largest piece is 1.7 m².
 
 The pictures of a dedicated server install are empty stubs. The baker lists them as `unreadable` and leaves them out, and does not replace real ones by them. A pack with `icons` has to be baked from the full game.

@@ -172,11 +172,3 @@ fn an_unknown_world_lists_the_known_ones() {
     assert!(matches!(failed, Err(BakeError::NoWorld { worlds, .. }) if worlds == ["Isle"]));
     assert!(!install.path("packs").exists());
 }
-
-#[test]
-fn rocks_cannot_be_baked_yet() {
-    let install = Install::new(&Oprw::default(), Vec::new());
-    let failed = install.try_bake(&[SharedPart::Heights, SharedPart::Rocks]);
-    let rocks = SharedPart::Rocks;
-    assert!(matches!(failed, Err(BakeError::NotBuildable(p)) if p == rocks));
-}

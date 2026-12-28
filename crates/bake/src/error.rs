@@ -1,7 +1,7 @@
 //! What can go wrong while baking.
 
 use arma_terrain::TerrainError;
-use arma_terrain_pack::{PackError, SharedPart, SourceName};
+use arma_terrain_pack::{PackError, SourceName};
 
 /// Why a terrain could not be baked. Parts built before stay in the pack.
 #[derive(Debug, thiserror::Error)]
@@ -32,9 +32,6 @@ pub enum BakeError {
         /// The files of the game that could be used before and cannot now, by path.
         files: Vec<String>,
     },
-    /// This version cannot build the part.
-    #[error("{} cannot be baked yet", .0.key())]
-    NotBuildable(SharedPart),
 }
 
 /// How many files a message names.

@@ -8,11 +8,13 @@ publish = false
 [dependencies]
 arma_terrain = { path = "../terrain" }
 arma_terrain_pack = { path = "../pack" }
+i_overlay = "9.5"
 png = "0.18.1"
 thiserror = "2"
 
 [dev-dependencies]
 arma_terrain_testkit = { path = "../testkit" }
+proptest = "1"
 serde_json = "1"
 tempfile = "3"
 

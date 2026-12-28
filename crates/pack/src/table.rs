@@ -6,10 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arrow_array::cast::AsArray;
-use arrow_array::types::Float32Type;
 use arrow_array::{
     Array, ArrayRef, ArrowPrimitiveType, BinaryArray, BooleanArray, Float32Array, ListArray,
-    RecordBatch, StringArray,
+    PrimitiveArray, RecordBatch, StringArray,
 };
 use arrow_buffer::OffsetBuffer;
 use arrow_schema::{ArrowError, DataType, Field, Schema};
@@ -125,23 +124,23 @@ pub(crate) fn floats(name: &str, values: impl Iterator<Item = f32>) -> (Field, A
     column(name, Arc::new(Float32Array::from_iter_values(values)))
 }
 
-/// The type of a column of float lists.
-pub(crate) fn float_list_type() -> DataType {
-    DataType::List(Arc::new(Field::new("item", DataType::Float32, false)))
+/// The type of a column with a list of numbers per row.
+pub(crate) fn list_type<T: ArrowPrimitiveType>() -> DataType {
+    DataType::List(list_item::<T>())
 }
 
-/// A column with a list of 32-bit floats per row.
-pub(crate) fn float_list<'a>(
-    name: &str,
-    rows: impl Iterator<Item = &'a [f32]> + Clone,
-) -> (Field, ArrayRef) {
-    let ends = OffsetBuffer::from_lengths(rows.clone().map(<[f32]>::len));
-    let values = Float32Array::from_iter_values(rows.flatten().copied());
-    let item = Arc::new(Field::new("item", DataType::Float32, false));
-    column(
-        name,
-        Arc::new(ListArray::new(item, ends, Arc::new(values), None)),
-    )
+fn list_item<T: ArrowPrimitiveType>() -> Arc<Field> {
+    Arc::new(Field::new("item", T::DATA_TYPE, false))
+}
+
+/// The values of a column with a list of numbers per row.
+pub(crate) fn list<'a, T: ArrowPrimitiveType>(
+    rows: impl Iterator<Item = &'a [T::Native]> + Clone,
+) -> ArrayRef {
+    let ends = OffsetBuffer::from_lengths(rows.clone().map(<[T::Native]>::len));
+    let values = PrimitiveArray::<T>::from_iter_values(rows.flatten().copied());
+    let values = Arc::new(values);
+    Arc::new(ListArray::new(list_item::<T>(), ends, values, None))
 }
 
 /// Writes a part's file. `blocks` are the rows at which an area block starts, rising.
@@ -408,17 +407,17 @@ pub(crate) fn binaries(batch: &RecordBatch, column: usize) -> Result<&BinaryArra
 }
 
 /// The number lists of a column, one item per row.
-pub(crate) fn float_lists(
+pub(crate) fn lists<T: ArrowPrimitiveType>(
     batch: &RecordBatch,
     column: usize,
-) -> Result<impl Iterator<Item = &[f32]>, PackError> {
+) -> Result<impl Iterator<Item = &[T::Native]>, PackError> {
     let lists = batch
         .column(column)
         .as_list_opt::<i32>()
         .ok_or_else(|| mistyped(column))?;
     let values = lists
         .values()
-        .as_primitive_opt::<Float32Type>()
+        .as_primitive_opt::<T>()
         .ok_or_else(|| mistyped(column))?
         .values();
     let ends = lists.value_offsets().windows(2);

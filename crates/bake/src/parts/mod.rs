@@ -6,6 +6,7 @@ mod ground;
 pub mod icons;
 mod objects;
 mod places;
+mod rocks;
 mod runway;
 mod walls;
 
@@ -63,6 +64,6 @@ pub fn build<'a>(part: SharedPart, facts: &'a Facts<'_>) -> Result<Built<'a>, Ba
         SharedPart::Places => places::places(facts),
         SharedPart::Walls => walls::walls(facts),
         SharedPart::Icons => icons::icons(facts),
-        SharedPart::Rocks => Err(BakeError::NotBuildable(part)),
+        SharedPart::Rocks => rocks::rocks(facts),
     }
 }

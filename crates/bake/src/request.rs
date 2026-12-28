@@ -7,7 +7,7 @@ use arma_terrain::{GameFiles, GamePath, Model, Skipped, TerrainError};
 use arma_terrain_pack::{Gap, SharedPart, Terrain};
 
 /// The parts [`bake`](crate::bake) can build, each after those it is made from.
-pub const PARTS: [SharedPart; 11] = [
+pub const PARTS: [SharedPart; 12] = [
     SharedPart::Heights,
     SharedPart::Models,
     SharedPart::ModelSolids,
@@ -19,6 +19,7 @@ pub const PARTS: [SharedPart; 11] = [
     SharedPart::Places,
     SharedPart::Walls,
     SharedPart::Icons,
+    SharedPart::Rocks,
 ];
 
 /// Where models come from: the game's files, or something else in a test.

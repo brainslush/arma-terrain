@@ -14,7 +14,8 @@ use arrow_schema::{DataType, Field, Fields};
 use crate::error::PackError;
 use crate::shape::Shape;
 use crate::table::{
-    binaries, block_of, block_starts, column, flags, numbers, texts, write, Area, PartId, Table,
+    binaries, block_of, block_starts, column, flags, list, list_type, lists, numbers, texts, write,
+    Area, PartId, Table,
 };
 
 /// How the rows of a flat part are stored. Private, so that only this crate defines parts.
@@ -28,6 +29,7 @@ mod row {
         Number(f32),
         Flag(bool),
         Text(String),
+        Counts(Vec<u32>),
     }
 
     /// The type of a column.
@@ -37,6 +39,7 @@ mod row {
         Number,
         Flag,
         Text,
+        Counts,
     }
 
     pub trait Row: Sized {
@@ -49,6 +52,10 @@ mod row {
         fn values(&self) -> Vec<Value>;
         /// The row with these values, or the rule they break.
         fn of(shape: Shape, values: &[Value]) -> Result<Self, &'static str>;
+        /// The rule of this part that the shape and the values break together, if any.
+        fn misfit(_shape: &Shape, _values: &[Value]) -> Option<&'static str> {
+            None
+        }
     }
 }
 use row::{Kind, Row, Value};
@@ -181,7 +188,7 @@ fn fault<T: FlatPart>(shape: &Shape, values: &[Value]) -> Option<&'static str> {
     } else if values.iter().any(no_number) {
         Some("a value that is no number")
     } else {
-        shape.fault()
+        shape.fault().or_else(|| T::misfit(shape, values))
     }
 }
 
@@ -210,6 +217,15 @@ fn array<'a>(kind: Kind, values: impl Iterator<Item = &'a Value>) -> ArrayRef {
                 _ => None,
             },
         ))),
+        Kind::Counts => {
+            let lists: Vec<&[u32]> = values
+                .filter_map(|v| match v {
+                    Value::Counts(n) => Some(&n[..]),
+                    _ => None,
+                })
+                .collect();
+            list::<UInt32Type>(lists.into_iter())
+        }
     }
 }
 
@@ -221,6 +237,7 @@ fn open<T: FlatPart>(path: &Path) -> Result<Table, PackError> {
                 Kind::Number => DataType::Float32,
                 Kind::Flag => DataType::Boolean,
                 Kind::Text => DataType::Utf8,
+                Kind::Counts => list_type::<UInt32Type>(),
             };
             (*name, kind)
         })
@@ -252,6 +269,10 @@ fn read<T: FlatPart>(table: Table, groups: Option<Vec<usize>>) -> Result<Vec<T>,
                 Kind::Text => {
                     let held = texts(batch, i)?;
                     Box::new(|row| Value::Text(held.value(row).to_owned()))
+                }
+                Kind::Counts => {
+                    let held: Vec<&[u32]> = lists::<UInt32Type>(batch, i)?.collect();
+                    Box::new(move |row| Value::Counts(held[row].to_vec()))
                 }
             };
             for (row, values) in values.iter_mut().enumerate() {
@@ -451,13 +472,17 @@ pub struct Wall {
     pub military: bool,
 }
 
-/// One rock formation, or one large rock.
+/// One rock formation, or one rock.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rock {
     /// Its outline.
     pub shape: Shape,
     /// How many rocks it stands for.
     pub rocks: u32,
+    /// How far above the ground it is cut, in metres.
+    pub cut_m: f32,
+    /// The number of the object each edge of the outline belongs to, in the order of the ring.
+    pub edges: Vec<u32>,
 }
 
 impl FlatPart for Building {
@@ -699,23 +724,44 @@ impl FlatPart for Rock {
 
 impl Row for Rock {
     const SHAPES: &'static [&'static str] = &["Polygon"];
-    const COLUMNS: &'static [(&'static str, Kind)] = &[("rocks", Kind::Count)];
+    const COLUMNS: &'static [(&'static str, Kind)] = &[
+        ("rocks", Kind::Count),
+        ("cut_m", Kind::Number),
+        ("edges", Kind::Counts),
+    ];
 
     fn shape(&self) -> &Shape {
         &self.shape
     }
 
     fn values(&self) -> Vec<Value> {
-        vec![Value::Count(self.rocks)]
+        vec![
+            Value::Count(self.rocks),
+            Value::Number(self.cut_m),
+            Value::Counts(self.edges.clone()),
+        ]
     }
 
     fn of(shape: Shape, values: &[Value]) -> Result<Self, &'static str> {
-        let [Value::Count(rocks)] = values else {
+        let [Value::Count(rocks), Value::Number(cut_m), Value::Counts(edges)] = values else {
             return Err(MISTYPED);
         };
         Ok(Self {
             shape,
             rocks: *rocks,
+            cut_m: *cut_m,
+            edges: edges.clone(),
         })
+    }
+
+    fn misfit(shape: &Shape, values: &[Value]) -> Option<&'static str> {
+        match (shape, values) {
+            (Shape::Area(rings), [.., Value::Counts(edges)]) => match &rings[..] {
+                [ring] if ring.len() == edges.len() => None,
+                [_] => Some("not one object for each edge"),
+                _ => Some("an outline with a hole"),
+            },
+            _ => Some(MISTYPED),
+        }
     }
 }

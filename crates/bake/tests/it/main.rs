@@ -8,6 +8,7 @@ mod ground;
 mod icons;
 mod objects;
 mod places;
+mod rocks;
 mod runway;
 mod shelf;
 mod walls;

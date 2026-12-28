@@ -190,6 +190,11 @@ pub const fn inputs(part: SharedPart) -> &'static [SharedPart] {
         SharedPart::ModelSolids => &[SharedPart::Models],
         SharedPart::Objects => &[SharedPart::Models, SharedPart::ModelSolids],
         SharedPart::Buildings | SharedPart::Walls => &[SharedPart::Objects],
+        SharedPart::Rocks => &[
+            SharedPart::Objects,
+            SharedPart::ModelSolids,
+            SharedPart::Heights,
+        ],
         _ => &[],
     }
 }
