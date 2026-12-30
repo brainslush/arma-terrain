@@ -120,12 +120,13 @@ One row is one convex piece of what blocks sight in a model (its View Geometry),
 
 ### `objects`
 
-Version: 1
+Version: 2
 
-One row is one placed object, with or without a solid shape. An object's number is its row, counted from 0. A point of the model is taken into the world by `right * x-vector + forward * y-vector + up * z-vector + origin`. Made from `models` and `model_solids`.
+One row is one placed object, with or without a solid shape. An object's number is its row, counted from 0; other parts name an object by it, not by `id`. A point of the model is taken into the world by `right * x-vector + forward * y-vector + up * z-vector + origin`. Made from `models` and `model_solids`.
 
 | Column | Type | Meaning |
 |---|---|---|
+| `id` | uint32 | the game's own number of the object, as the world file gives it: the same within one terrain version, not checked for doubles |
 | `model` | uint32 | number of the model |
 | `xx` | float32 | where one metre to the model's right leads, scale included: east |
 | `xy` | float32 | north |
@@ -149,7 +150,7 @@ One row is one placed object, with or without a solid shape. An object's number 
 
 ### `buildings`
 
-Version: 1
+Version: 2
 
 One row is one placed building. Made from `objects`.
 
@@ -224,7 +225,7 @@ One row is one named place, map icon, runway, taxi route or bridge.
 
 ### `walls`
 
-Version: 1
+Version: 2
 
 One row is one wall or fence. Made from `objects`.
 
@@ -239,7 +240,7 @@ One row is one wall or fence. Made from `objects`.
 
 ### `rocks`
 
-Version: 1
+Version: 2
 
 One row is one rock formation, or one rock, as the outline of what a kneeling soldier can hide behind. Rocks are cut 1.0 m above the ground or the sea, whichever is higher; the cut follows the slope, triangle by triangle of `heights`. Pieces of rock less than 0.4 m across both ways do not count, nor does rock no thicker than 1 cm. Gaps narrower than 0.6 m between neighbours are closed and gaps enclosed by rock are filled, so an outline has no holes. It is simplified to 0.15 m.
 
@@ -255,7 +256,7 @@ A rock without an outline at 1.0 m is cut at 0.25 m instead. Such rocks are join
 
 ### `rock_areas`
 
-Version: 1
+Version: 2
 
 One row is one large rock formation, or one large rock, as a simple area: for an overview, not for finding cover. These are the rows of `rocks` cut at 1.0 m whose box is at least 5 m long on its longer side, simplified to 0.5 m, or less where that would change the area by more than a tenth or make the outline cross itself. Made from `rocks`.
 
@@ -314,5 +315,7 @@ Rock at the height of the cut that lies outside of the outlines is 2.7 % of the 
 |---|---|---|---|
 | Stratis | 1,392 | 0.1 s | 0.2 MB |
 | Altis | 8,724 | 0.3 s | 1.1 MB |
+
+The column `id` of `objects`, taken on the same machine: the file grows from 8.7 to 9.4 MB on Stratis and from 96.4 to 104.7 MB on Altis.
 
 The pictures of a dedicated server install are empty stubs. The baker lists them as `unreadable` and leaves them out, and does not replace real ones by them. A pack with `icons` has to be baked from the full game.

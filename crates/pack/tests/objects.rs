@@ -14,6 +14,7 @@ use tempfile::TempDir;
 /// An object of model 0 at `x`, `y` with a box of `half` metres to each side.
 fn object(x: f32, y: f32, half: f32) -> Object {
     Object {
+        id: 0,
         model: 0,
         transform: Transform {
             x: [1.0, 0.0, 0.0],
@@ -61,7 +62,12 @@ proptest! {
         y in -600.0_f32..3000.0,
         side in 0.0_f32..900.0,
     ) {
-        let list = placed.iter().map(|(x, y, half)| object(*x, *y, *half)).collect();
+        // The game's numbers follow no order of ours.
+        let list = (0_u32..).zip(&placed).map(|(i, (x, y, half))| Object {
+            id: 900 - i * 7,
+            ..object(*x, *y, *half)
+        });
+        let list = list.collect();
         let objects = Objects::new(list, 1).unwrap();
         let (_dir, path) = written(&objects);
         let all = Objects::read(&path, 1).unwrap();

@@ -97,6 +97,7 @@ pub struct PlacedObject {
 #[derive(Debug, Clone, PartialEq)]
 pub struct World {
     size_m: f32,
+    cell_m: f32,
     heights: HeightGrid,
     models: Vec<GamePath>,
     objects: Vec<PlacedObject>,
@@ -150,6 +151,7 @@ impl World {
         });
         Ok(Self {
             size_m: grid.size_m(),
+            cell_m: grid.cell_m,
             objects: objects.collect(),
             models,
             roads: file.road_net.iter().flat_map(roads).collect(),
@@ -169,6 +171,12 @@ impl World {
     #[must_use]
     pub const fn size_m(&self) -> f32 {
         self.size_m
+    }
+
+    /// The width of a texture cell in metres. The cells of the forest grid are as wide.
+    #[must_use]
+    pub const fn cell_m(&self) -> f32 {
+        self.cell_m
     }
 
     /// The heights of the ground.

@@ -14,7 +14,7 @@ use crate::table::{block_of, block_starts, column, floats, numbers, write, Area,
 
 pub(crate) const PART: PartId = PartId {
     name: "objects",
-    version: 1,
+    version: 2,
 };
 
 /// The columns of the transform: three axis vectors, then the origin.
@@ -63,6 +63,10 @@ impl Transform {
 /// One placed object.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Object {
+    /// The game's own number of it, as the world file gives it: the same as long as the terrain's
+    /// version is, and not checked for doubles. Other parts name an object by its place in
+    /// [`Objects`] instead.
+    pub id: u32,
     /// The number of its model.
     pub model: u32,
     /// Where and how it stands.
@@ -130,8 +134,12 @@ impl Objects {
     /// [`PackError::Invalid`] when the file cannot be written.
     pub fn write(&self, file: &mut File) -> Result<(), PackError> {
         let rows = || self.0.iter();
+        let ids = UInt32Array::from_iter_values(rows().map(|o| o.id));
         let models = UInt32Array::from_iter_values(rows().map(|o| o.model));
-        let mut columns = vec![column("model", Arc::new(models))];
+        let mut columns = vec![
+            column("id", Arc::new(ids)),
+            column("model", Arc::new(models)),
+        ];
         for (i, name) in TRANSFORM.iter().enumerate() {
             columns.push(floats(name, rows().map(|o| o.transform.values()[i])));
         }
@@ -183,7 +191,7 @@ impl Objects {
 }
 
 fn open(path: &Path) -> Result<Table, PackError> {
-    let mut want = vec![("model", UInt32)];
+    let mut want = vec![("id", UInt32), ("model", UInt32)];
     want.extend(TRANSFORM.map(|name| (name, Float32)));
     want.extend(BOX.map(|name| (name, Float32)));
     want.push(("under_water", Boolean));
@@ -197,15 +205,17 @@ fn each(
     models: usize,
     mut take: impl FnMut(u32, Object),
 ) -> Result<(), PackError> {
-    let model = numbers::<UInt32Type>(batch, 0)?;
+    let id = numbers::<UInt32Type>(batch, 0)?;
+    let model = numbers::<UInt32Type>(batch, 1)?;
     let mut values = [&[][..]; 18];
     for (i, column) in values.iter_mut().enumerate() {
-        *column = numbers::<Float32Type>(batch, 1 + i)?;
+        *column = numbers::<Float32Type>(batch, 2 + i)?;
     }
-    for (i, model) in model.iter().enumerate() {
+    for (i, (id, model)) in id.iter().zip(model).enumerate() {
         let row = first + i;
         let at = |column: usize| values[column][i];
         let object = Object {
+            id: *id,
             model: *model,
             transform: Transform::of(std::array::from_fn(at)),
             min: std::array::from_fn(|side| at(12 + side)),

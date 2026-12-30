@@ -231,6 +231,7 @@ impl<'a> Facts<'a> {
             let (min, max) = world_box(&transform, boxes.get(model? as usize)?);
             let known = transform.origin.iter().all(|v| v.is_finite()) && is_box((min, max));
             known.then_some(Object {
+                id: object.id,
                 model: model?,
                 transform,
                 min,

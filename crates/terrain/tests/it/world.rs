@@ -27,7 +27,9 @@ fn spacing_is_the_world_width_over_the_samples() {
     assert_eq!(world.size_m(), 128.0);
     let heights = world.heights();
     assert_eq!((heights.cols(), heights.rows()), (16, 8));
-    assert_eq!(heights.spacing_m(), 8.0);
+    // Not the width of a cell, which a world without forest tells too.
+    assert_eq!((heights.spacing_m(), world.cell_m()), (8.0, 32.0));
+    assert!(world.forest().is_none());
     assert_eq!(heights.samples()[..3], [-3.5, 7.0, 0.0]);
     assert_eq!(heights.samples().len(), 128);
 }

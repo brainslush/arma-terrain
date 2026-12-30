@@ -118,6 +118,31 @@ fn a_model_that_cannot_be_used_keeps_its_place() {
 }
 
 #[test]
+fn an_object_keeps_the_games_number() {
+    let place = at([10.0, 10.0, 0.0]);
+    // Two alike, one of a model there is not, one that stands nowhere, and one further on.
+    let mut world = Oprw {
+        models: vec!["a.p3d"],
+        ..Oprw::default()
+    };
+    world.objects = vec![
+        (9, 0, place),
+        (6, 7, place),
+        (5, 0, place),
+        (8, 0, at([f32::NAN, 10.0, 0.0])),
+        (12, 0, at([20.0, 10.0, 0.0])),
+    ];
+    let install = Install::new(&world, Vec::new());
+    let report = bake(&install, &Shelf::default());
+    let objects = objects(&report, 1);
+    let ids: Vec<_> = objects
+        .iter()
+        .map(|o| (o.id, o.transform.origin[0]))
+        .collect();
+    assert_eq!(ids, [(9, 10.0), (5, 10.0), (12, 20.0)]);
+}
+
+#[test]
 fn an_object_that_stands_nowhere_is_left_out_and_counted() {
     let place = at([10.0, 10.0, 0.0]);
     let nowhere = at([f32::NAN, 10.0, 0.0]);

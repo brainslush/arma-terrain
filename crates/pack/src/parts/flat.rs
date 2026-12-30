@@ -398,7 +398,7 @@ named! {
 pub struct Building {
     /// Its footprint, an area.
     pub shape: Shape,
-    /// The number of its object.
+    /// The number of its object: its place in [`Objects`](crate::Objects), not its `id`.
     pub object: u32,
     /// Its height in metres.
     pub height_m: f32,
@@ -462,7 +462,7 @@ pub struct Place {
 pub struct Wall {
     /// Its centre line.
     pub shape: Shape,
-    /// The number of its object.
+    /// The number of its object: its place in [`Objects`](crate::Objects), not its `id`.
     pub object: u32,
     /// What it is.
     pub kind: WallKind,
@@ -481,7 +481,8 @@ pub struct Rock {
     pub rocks: u32,
     /// How far above the ground it is cut, in metres.
     pub cut_m: f32,
-    /// The number of the object each edge of the outline belongs to, in the order of the ring.
+    /// The number of the object each edge of the outline belongs to, in the order of the ring: its
+    /// place in [`Objects`](crate::Objects), not its `id`.
     pub edges: Vec<u32>,
 }
 
@@ -496,7 +497,7 @@ pub struct RockArea {
 
 impl FlatPart for Building {
     const NAME: &'static str = "buildings";
-    const VERSION: u32 = 1;
+    const VERSION: u32 = 2;
 }
 
 impl Row for Building {
@@ -685,7 +686,7 @@ impl Row for Place {
 
 impl FlatPart for Wall {
     const NAME: &'static str = "walls";
-    const VERSION: u32 = 1;
+    const VERSION: u32 = 2;
 }
 
 impl Row for Wall {
@@ -728,7 +729,7 @@ impl Row for Wall {
 
 impl FlatPart for Rock {
     const NAME: &'static str = "rocks";
-    const VERSION: u32 = 1;
+    const VERSION: u32 = 2;
 }
 
 impl Row for Rock {
@@ -777,7 +778,7 @@ impl Row for Rock {
 
 impl FlatPart for RockArea {
     const NAME: &'static str = "rock_areas";
-    const VERSION: u32 = 1;
+    const VERSION: u32 = 2;
 }
 
 impl Row for RockArea {

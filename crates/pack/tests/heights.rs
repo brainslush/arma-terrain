@@ -191,6 +191,7 @@ fn a_file_that_lies_about_its_rows_is_an_error() {
     for groups in [&[i64::MAX][..], &[1 << 28], &[-1]] {
         let path = dir.path().join("o");
         let one = Object {
+            id: 0,
             model: 0,
             transform: Transform {
                 x: [1.0, 0.0, 0.0],
